@@ -1,0 +1,16 @@
+{
+  "headlineAr": "ما الجديد في تحديث «دوائي»",
+  "headlineEn": "What is New in Dawai",
+  "ar": [
+    "قراءة الوصفات الطبية وملصقات الأدوية بالكاميرا (بالعربية والإنجليزية) وتحويلها تلقائياً إلى جدول جرعات ومواعيد عربية واضحة.",
+    "شاشة مراجعة آمنة تعرض قصاصة الخط الأصلي ومؤشر الثقة لكل دواء قبل تفعيل التنبيهات.",
+    "دعم متعدد الملفات لأفراد العائلة بألوان ومواعيد روتين يومي مخصصة لكل فرد على هاتف واحد.",
+    "تنبيهات دقيقة على شاشة القفل مع قراءة صوتية بالعربية وأزرار كبيرة لتأكيد التناول أو الغفوة."
+  ],
+  "en": [
+    "Camera prescription and medicine label scanning (Arabic and English) translated automatically into clear Arabic dosage schedules.",
+    "Human-in-the-loop verification cards showing cropped original handwriting snippets and confidence badges before scheduling alarms.",
+    "Single-phone multi-profile family hub with distinct colors and personalized meal and sleep routine anchors.",
+    "Exact lock-screen medication alarms with Arabic voice readout and large Taken, Snooze, and Skip controls."
+  ]
+}

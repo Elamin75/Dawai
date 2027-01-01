@@ -1,0 +1,179 @@
+name: Promote Tested Release to Google Play
+
+on:
+  push:
+    tags:
+      - "promote-*"
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Tested versionCode to promote (e.g. 12), or 'latest' for latest Internal build"
+        required: true
+        default: "latest"
+        type: string
+      target_track:
+        description: "Destination Google Play track"
+        required: true
+        default: "production"
+        type: choice
+        options:
+          - production
+          - alpha
+          - beta
+      rollout_action:
+        description: "Rollout action (rollout = start/update %, complete = expand to 100%, halt = emergency pause)"
+        required: true
+        default: "rollout"
+        type: choice
+        options:
+          - rollout
+          - complete
+          - halt
+      rollout_percentage:
+        description: "Staged rollout % (1-99) or 100 for full release (used when rollout_action = rollout)"
+        required: false
+        default: "25"
+        type: string
+      in_app_update_priority:
+        description: "Play In-App Update priority (0-3 = Flexible banner, 4-5 = Immediate urgent update)"
+        required: false
+        default: "2"
+        type: choice
+        options:
+          - "0"
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Main & Stage Publisher Scripts
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Copy Publisher & Trigger Helpers Outside Working Tree
+        run: |
+          cp scripts/google_play_publisher.mjs /tmp/google_play_publisher.mjs
+          cp scripts/promote_release.mjs /tmp/promote_release.mjs
+
+      - name: Parse Promotion Parameters (Dispatch Inputs or Promote Tag)
+        id: params
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          IN_VERSION_CODE: ${{ inputs.version_code }}
+          IN_TARGET_TRACK: ${{ inputs.target_track }}
+          IN_ROLLOUT_ACTION: ${{ inputs.rollout_action }}
+          IN_ROLLOUT_PERCENTAGE: ${{ inputs.rollout_percentage }}
+          IN_PRIORITY: ${{ inputs.in_app_update_priority }}
+        run: |
+          node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+          import { parsePromoteTriggerTag } from "/tmp/promote_release.mjs";
+
+          let out;
+          if (process.env.EVENT_NAME === "push" && String(process.env.REF_NAME || "").startsWith("promote-")) {
+            out = parsePromoteTriggerTag(process.env.REF_NAME);
+            console.log(`Parsed tag trigger '${process.env.REF_NAME}':`, JSON.stringify(out));
+          } else {
+            out = {
+              versionCode: String(process.env.IN_VERSION_CODE || "latest").trim() || "latest",
+              targetTrack: String(process.env.IN_TARGET_TRACK || "production").trim() || "production",
+              rolloutAction: String(process.env.IN_ROLLOUT_ACTION || "rollout").trim() || "rollout",
+              rolloutPercentage: String(process.env.IN_ROLLOUT_PERCENTAGE || "25").trim() || "25",
+              inAppUpdatePriority: String(process.env.IN_PRIORITY || "2").trim() || "2"
+            };
+            console.log("Using workflow_dispatch inputs:", JSON.stringify(out));
+          }
+
+          const lines = [
+            `version_code=${out.versionCode}`,
+            `target_track=${out.targetTrack}`,
+            `rollout_action=${out.rolloutAction}`,
+            `rollout_percentage=${out.rolloutPercentage}`,
+            `in_app_update_priority=${out.inAppUpdatePriority}`
+          ];
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join("\n") + "\n", "utf8");
+          EOF
+
+      - name: Resolve Target Version Code
+        id: resolve
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REQ="${{ steps.params.outputs.version_code }}"
+          if [[ "$REQ" =~ ^[0-9]+$ ]] && [ "$REQ" -gt 0 ]; then
+            VC="$REQ"
+          else
+            VC=$(node /tmp/google_play_publisher.mjs resolve-version \
+              --package com.dawai.app \
+              --version-code "$REQ" \
+              --source-track internal \
+              --target-track "${{ steps.params.outputs.target_track }}" \
+              --action "${{ steps.params.outputs.rollout_action }}" 2>/dev/null || true)
+            if ! [[ "$VC" =~ ^[0-9]+$ ]] || [ "$VC" -le 0 ]; then
+              TAG=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' || true)
+              VC="${TAG#v}"
+            fi
+          fi
+          if ! [[ "$VC" =~ ^[0-9]+$ ]] || [ "$VC" -le 0 ]; then
+            echo "ERROR: Could not resolve a valid numeric versionCode from input '${REQ}'."
+            exit 1
+          fi
+          echo "Resolved versionCode=${VC} (v1.${VC})"
+          echo "version_code=${VC}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Exact Tested Release Tag
+        run: |
+          TAG="v${{ steps.resolve.outputs.version_code }}"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Checking out exact tested git tag ${TAG}..."
+            git checkout "${TAG}"
+          else
+            echo "Notice: Git tag ${TAG} not found locally; staying on main."
+          fi
+
+      - name: Promote Tested Build on Google Play Console
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          node /tmp/google_play_publisher.mjs promote \
+            --package com.dawai.app \
+            --version-code "${{ steps.resolve.outputs.version_code }}" \
+            --target-track "${{ steps.params.outputs.target_track }}" \
+            --action "${{ steps.params.outputs.rollout_action }}" \
+            --rollout-percent "${{ steps.params.outputs.rollout_percentage }}" \
+            --priority "${{ steps.params.outputs.in_app_update_priority }}" \
+            --release-notes app/src/main/assets/release_notes.json
+
+      - name: Update GitHub Release Status Badge
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VC="${{ steps.resolve.outputs.version_code }}"
+          TRACK="${{ steps.params.outputs.target_track }}"
+          ACTION="${{ steps.params.outputs.rollout_action }}"
+          PCT="${{ steps.params.outputs.rollout_percentage }}"
+          if [ "$ACTION" = "halt" ]; then
+            BADGE="⏸️ (${TRACK} Rollout Halted)"
+          elif [ "$ACTION" = "complete" ] || [ "$PCT" = "100" ]; then
+            BADGE="✅ (${TRACK} Live • 100%)"
+          else
+            BADGE="🚀 (${TRACK} Staged • ${PCT}%)"
+          fi
+          gh release edit "v${VC}" --title "دوائي (Dawai) — Build v1.${VC} ${BADGE}" || echo "Notice: GitHub Release v${VC} title update skipped."
+
+      - name: Clean Up Temporary Promote Trigger Tag
+        if: ${{ always() && github.event_name == 'push' && startsWith(github.ref_name, 'promote-') }}
+        run: |
+          git push origin ":refs/tags/${{ github.ref_name }}" || echo "Notice: Temporary tag cleanup skipped."

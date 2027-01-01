@@ -1,0 +1,146 @@
+name: Android Production Release Build
+
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore:
+      - "scripts/promote_release.mjs"
+      - ".github/workflows/promote-release.yml"
+      - "docs/**"
+      - "*.md"
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v4
+
+    - name: Prepare Android SDK Licenses & Release Signing
+      env:
+        PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+        PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+        PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+        PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+        RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+      run: |
+        chmod +x ./gradlew
+        if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+        fi
+
+        if [ -n "$PLAY_UPLOAD_KEYSTORE_BASE64" ]; then
+          echo "$PLAY_UPLOAD_KEYSTORE_BASE64" | base64 --decode > app/play_upload.keystore
+          echo "Decoded Google Play upload keystore from secret."
+        fi
+
+        echo "========================================================="
+        echo "Dawai Release APK Signing Certificate Fingerprints:"
+        REL_PASS="${RELEASE_STORE_PASSWORD:-dawai2026}"
+        REL_ALIAS="${RELEASE_KEY_ALIAS:-dawai_release_key}"
+        keytool -list -v -keystore app/release.keystore -alias "$REL_ALIAS" -storepass "$REL_PASS" | grep -E "SHA1|SHA256" || true
+        echo "========================================================="
+
+    - name: Validate Publisher Scripts & Bilingual Release Notes
+      run: |
+        node --check scripts/google_play_publisher.mjs
+        node --check scripts/promote_release.mjs
+        node --input-type=module - <<'EOF'
+        import fs from "node:fs";
+        import { buildPlayLocalizedReleaseNotes } from "./scripts/google_play_publisher.mjs";
+        const parsed = JSON.parse(fs.readFileSync("app/src/main/assets/release_notes.json", "utf8"));
+        const localized = buildPlayLocalizedReleaseNotes(parsed);
+        if (localized.length === 0) {
+          throw new Error("release_notes.json produced no valid localized notes.");
+        }
+        for (const item of localized) {
+          if (item.text.length >= 500) {
+            throw new Error(`Release note for ${item.language} exceeds 500 chars (${item.text.length}).`);
+          }
+          console.log(`Validated release note [${item.language}]: ${item.text.length} chars`);
+        }
+        EOF
+
+    - name: Run Unit Test Quality Gate
+      run: ./gradlew testDebugUnitTest --stacktrace
+
+    - name: Build Signed Production APK & Google Play App Bundle (AAB)
+      env:
+        GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+        PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+        PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+        RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+      run: |
+        ./gradlew assembleRelease --stacktrace
+        ./gradlew bundleRelease -PusePlayUploadKey=true --stacktrace
+        if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+          awk -F' -> ' '/^[a-zA-Z0-9_.$]+ -> [a-zA-Z0-9_.$]+:$/ { total++; sub(/:$/, "", $2); if ($1 != $2) obf++ } END { printf "R8 Class Obfuscation: %d / %d classes (%.1f%%)\n", obf, total, (total>0 ? obf*100.0/total : 0) }' app/build/outputs/mapping/release/mapping.txt
+        fi
+
+    - name: Stage APK, AAB & R8 Mapping Assets
+      if: ${{ github.event_name != 'pull_request' }}
+      run: |
+        cp app/build/outputs/apk/release/app-release.apk Dawai.apk
+        cp app/build/outputs/bundle/release/app-release.aab Dawai.aab
+        if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+          cp app/build/outputs/mapping/release/mapping.txt mapping.txt
+        else
+          touch mapping.txt
+        fi
+        ls -lh Dawai.apk Dawai.aab mapping.txt
+
+    - name: Publish APK, Google Play AAB & Mapping to GitHub Releases
+      if: ${{ github.event_name != 'pull_request' }}
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v${{ github.run_number }}
+        name: "دوائي (Dawai) — Build v1.${{ github.run_number }} 🧪 (Internal / Direct APK)"
+        prerelease: false
+        body: |
+          ### دوائي (Dawai) — Release Build (v1.${{ github.run_number }})
+          - **Status**: 🧪 Built, tested, and ready for direct APK testing / Google Play Internal Testing
+          - **Version**: `1.${{ github.run_number }}` (`versionCode=${{ github.run_number }}`)
+          - **Commit**: ${{ github.sha }}
+          - **Direct APK Download**: https://github.com/Elamin75/Dawai/releases/download/v${{ github.run_number }}/Dawai.apk
+          - **Google Play Bundle (AAB)**: https://github.com/Elamin75/Dawai/releases/download/v${{ github.run_number }}/Dawai.aab
+        files: |
+          Dawai.apk
+          Dawai.aab
+          mapping.txt
+        make_latest: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Upload AAB & R8 Symbols to Google Play Internal Testing
+      if: ${{ github.event_name != 'pull_request' }}
+      env:
+        PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      run: |
+        node scripts/google_play_publisher.mjs upload-internal \
+          --package com.dawai.app \
+          --aab Dawai.aab \
+          --mapping app/build/outputs/mapping/release/mapping.txt \
+          --release-notes app/src/main/assets/release_notes.json \
+          --version-code "${{ github.run_number }}" \
+          --priority 0 \
+          --allow-missing-credentials
