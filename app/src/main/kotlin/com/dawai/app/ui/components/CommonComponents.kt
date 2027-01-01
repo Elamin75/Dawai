@@ -25,10 +25,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,13 +54,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.dawai.app.data.ai.ImagePreprocessor
 import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.ui.theme.ArabicFormatters
+import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TealPrimary
+import com.dawai.app.ui.theme.TealPrimaryContainer
+import com.dawai.app.ui.theme.TextPrimaryDark
+import com.dawai.app.ui.theme.TextSecondaryMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -74,79 +81,102 @@ fun ProfileFilterBar(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        item {
-            FilterChip(
-                selected = selectedProfileId == null,
+        item(key = "all_profiles") {
+            val isSelected = selectedProfileId == null
+            Surface(
                 onClick = { onSelectProfile(null) },
-                label = {
+                shape = RoundedCornerShape(24.dp),
+                color = if (isSelected) TealPrimary else PureCardSurface,
+                border = if (isSelected) null else BorderStroke(1.dp, HairlineBorder),
+                shadowElevation = if (isSelected) 2.dp else 0.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = null,
+                        tint = if (isSelected) Color.White else TealPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "الكل (${profiles.size})",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isSelected) Color.White else TextPrimaryDark
                     )
-                },
-                shape = RoundedCornerShape(24.dp),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = Color.White
-                )
-            )
+                }
+            }
         }
 
         items(profiles, key = { it.id }) { profile ->
             val accent = Color(profile.colorHex)
             val isSelected = selectedProfileId == profile.id
-            FilterChip(
-                selected = isSelected,
+            Surface(
                 onClick = { onSelectProfile(profile.id) },
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = profile.avatarEmoji, fontSize = 16.sp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = profile.name,
-                            style = MaterialTheme.typography.labelLarge
+                shape = RoundedCornerShape(24.dp),
+                color = if (isSelected) accent else PureCardSurface,
+                border = if (isSelected) null else BorderStroke(1.dp, HairlineBorder),
+                shadowElevation = if (isSelected) 2.dp else 0.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) Color.White.copy(alpha = 0.22f)
+                                else accent.copy(alpha = 0.13f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = resolveProfileAvatarIcon(profile.avatarEmoji),
+                            contentDescription = profile.name,
+                            tint = if (isSelected) Color.White else accent,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                },
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(
-                    width = if (isSelected) 0.dp else 1.5.dp,
-                    color = accent.copy(alpha = 0.5f)
-                ),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = accent,
-                    selectedLabelColor = Color.White,
-                    containerColor = accent.copy(alpha = 0.08f)
-                )
-            )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = profile.name,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isSelected) Color.White else TextPrimaryDark
+                    )
+                }
+            }
         }
 
-        item {
+        item(key = "add_profile") {
             Surface(
                 onClick = onAddProfileClick,
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                color = TealPrimaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.28f))
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "إضافة فرد",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = TealPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "فرد جديد",
+                        text = "فرد",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = TealPrimary
                     )
                 }
             }
@@ -171,6 +201,8 @@ fun ArabicTimePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = PureCardSurface,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(text = title, style = MaterialTheme.typography.titleLarge)
         },
@@ -181,15 +213,24 @@ fun ArabicTimePickerDialog(
             ) {
                 TimePicker(state = pickerState)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = ArabicFormatters.formatMinutesArabic(pickerState.hour * 60 + pickerState.minute),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = SurfaceVariantTint
+                ) {
+                    Text(
+                        text = ArabicFormatters.formatMinutesArabic(pickerState.hour * 60 + pickerState.minute),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TealPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(pickerState.hour * 60 + pickerState.minute) }) {
+            Button(
+                onClick = { onConfirm(pickerState.hour * 60 + pickerState.minute) },
+                shape = RoundedCornerShape(12.dp)
+            ) {
                 Text("حفظ الوقت", fontWeight = FontWeight.Bold)
             }
         },
@@ -217,18 +258,42 @@ fun CroppedSnippetPreview(
     val bmp = croppedBitmap ?: return
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "قصاصة السطر من الوصفة الأصلية (اضغط للتكبير):",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "السطر من الوصفة الأصلية",
+                style = MaterialTheme.typography.labelLarge,
+                color = TextSecondaryMuted
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable(onClick = onClick)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ZoomIn,
+                    contentDescription = "تكبير الوصفة",
+                    tint = TealPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "تكبير",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TealPrimary
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(6.dp))
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, HairlineBorder),
+            color = Color(0xFFFAFBF9),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(78.dp)
+                .height(74.dp)
                 .clickable(onClick = onClick)
         ) {
             Image(
@@ -237,8 +302,7 @@ fun CroppedSnippetPreview(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFFFAF8F2))
-                    .padding(4.dp)
+                    .padding(6.dp)
             )
         }
     }
@@ -279,7 +343,7 @@ fun FullScreenPrescriptionDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .background(Color.Black.copy(alpha = 0.5f))
+                    .background(Color.Black.copy(alpha = 0.55f))
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically

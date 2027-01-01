@@ -1,6 +1,8 @@
 package com.dawai.app.ui.screens
 
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -28,13 +31,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -52,21 +55,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dawai.app.alarm.TodayDoseItem
 import com.dawai.app.data.ai.EditableMedicationItem
 import com.dawai.app.data.ai.MealRelation
 import com.dawai.app.data.ai.MedicationForm
 import com.dawai.app.data.local.MedicationEntity
 import com.dawai.app.data.local.PrescriptionEntity
 import com.dawai.app.data.local.ProfileEntity
-import com.dawai.app.alarm.TodayDoseItem
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.ScanFlowState
 import com.dawai.app.ui.components.ReleaseNotesDialogArabic
+import com.dawai.app.ui.components.resolveProfileAvatarIcon
+import com.dawai.app.ui.theme.DeepClinicalTeal
+import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SoftCreamBackground
+import com.dawai.app.ui.theme.TealPrimary
+import com.dawai.app.ui.theme.TealPrimaryContainer
+import com.dawai.app.ui.theme.TextPrimaryDark
+import com.dawai.app.ui.theme.TextSubtleGray
 import com.dawai.app.update.InAppUpdateState
 import com.dawai.app.update.RemoteUpdateMetadata
 
@@ -115,7 +128,7 @@ fun MainAppScaffold(
     currentBundledNotes: Pair<String, List<String>>,
     onClearBanner: () -> Unit
 ) {
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = اليوم, 1 = الخزانة, 2 = العائلة والإعدادات
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = اليوم, 1 = الخزانة, 2 = العائلة
     var showScanSheet by remember { mutableStateOf(false) }
     var openAddProfileDialog by remember { mutableStateOf(false) }
     var previewingIncomingNotes by remember { mutableStateOf<RemoteUpdateMetadata?>(null) }
@@ -130,7 +143,7 @@ fun MainAppScaffold(
         }
     }
 
-    // Full-screen in-app Arabic CameraX viewfinder (zero Google Play Services module dependency)
+    // Full-screen in-app Arabic CameraX viewfinder
     if (activeCameraTargetProfileId != null) {
         PrescriptionCameraScreen(
             onClose = onCloseCamera,
@@ -164,38 +177,59 @@ fun MainAppScaffold(
         return
     }
 
+    val navItemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = TealPrimary,
+        selectedTextColor = TealPrimary,
+        indicatorColor = TealPrimaryContainer,
+        unselectedIconColor = TextSubtleGray,
+        unselectedTextColor = TextSubtleGray
+    )
+
     Scaffold(
+        containerColor = SoftCreamBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showScanSheet = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(20.dp),
-                icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
-                text = { Text("مسح وصفة", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-            )
+            // Hide FAB on Family & Settings tab so it never obstructs settings controls
+            if (activeTab != 2) {
+                ExtendedFloatingActionButton(
+                    onClick = { showScanSheet = true },
+                    containerColor = DeepClinicalTeal,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(18.dp),
+                    icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
+                    text = { Text("مسح وصفة", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                )
+            }
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    icon = { Icon(Icons.Rounded.Today, contentDescription = null) },
-                    label = { Text("اليوم") }
-                )
-                NavigationBarItem(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    icon = { Icon(Icons.Rounded.Medication, contentDescription = null) },
-                    label = { Text("خزانة الأدوية") }
-                )
-                NavigationBarItem(
-                    selected = activeTab == 2,
-                    onClick = { activeTab = 2 },
-                    icon = { Icon(Icons.Rounded.Groups, contentDescription = null) },
-                    label = { Text("العائلة والإعدادات") }
-                )
+            Column {
+                HorizontalDivider(color = HairlineBorder, thickness = 1.dp)
+                NavigationBar(
+                    containerColor = PureCardSurface,
+                    tonalElevation = 0.dp
+                ) {
+                    NavigationBarItem(
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0 },
+                        icon = { Icon(Icons.Rounded.Today, contentDescription = null) },
+                        label = { Text("اليوم", fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Medium) },
+                        colors = navItemColors
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == 1,
+                        onClick = { activeTab = 1 },
+                        icon = { Icon(Icons.Rounded.Medication, contentDescription = null) },
+                        label = { Text("الخزانة", fontWeight = if (activeTab == 1) FontWeight.Bold else FontWeight.Medium) },
+                        colors = navItemColors
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == 2,
+                        onClick = { activeTab = 2 },
+                        icon = { Icon(Icons.Rounded.Groups, contentDescription = null) },
+                        label = { Text("العائلة", fontWeight = if (activeTab == 2) FontWeight.Bold else FontWeight.Medium) },
+                        colors = navItemColors
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -263,23 +297,28 @@ fun MainAppScaffold(
             if (currentScan is ScanFlowState.Analyzing) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color.Black.copy(alpha = 0.55f)
+                    color = Color.Black.copy(alpha = 0.52f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(26.dp),
+                            color = PureCardSurface,
+                            border = BorderStroke(1.dp, HairlineBorder),
                             modifier = Modifier.padding(28.dp)
                         ) {
                             Column(
                                 modifier = Modifier.padding(28.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(48.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(46.dp),
+                                    color = TealPrimary
+                                )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
                                     text = currentScan.message,
                                     style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimaryDark,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -293,14 +332,19 @@ fun MainAppScaffold(
     if (currentScan is ScanFlowState.Error) {
         AlertDialog(
             onDismissRequest = onDismissScanFlow,
-            title = { Text("تعذر قراءة الوصفة") },
+            containerColor = PureCardSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("تعذر قراءة الوصفة", style = MaterialTheme.typography.titleLarge) },
             text = { Text(currentScan.message, style = MaterialTheme.typography.bodyLarge) },
             confirmButton = {
-                Button(onClick = {
-                    onDismissScanFlow()
-                    activeTab = 2
-                }) {
-                    Text("فتح الإعدادات")
+                Button(
+                    onClick = {
+                        onDismissScanFlow()
+                        activeTab = 2
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("فتح الإعدادات", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -316,34 +360,62 @@ fun MainAppScaffold(
 
         ModalBottomSheet(
             onDismissRequest = { showScanSheet = false },
+            containerColor = PureCardSurface,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "مسح وصفة طبية جديدة",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = DeepClinicalTeal
                 )
 
-                Text("لمن هذه الوصفة؟", style = MaterialTheme.typography.titleMedium)
+                Text("لمن هذه الوصفة؟", style = MaterialTheme.typography.titleMedium, color = TextPrimaryDark)
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(uiState.profiles, key = { it.id }) { profile ->
                         val accent = Color(profile.colorHex)
-                        FilterChip(
-                            selected = targetProfileId == profile.id,
+                        val isSelected = targetProfileId == profile.id
+                        Surface(
                             onClick = { targetProfileId = profile.id },
-                            label = { Text("${profile.avatarEmoji} ${profile.name}") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accent,
-                                selectedLabelColor = Color.White
-                            )
-                        )
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (isSelected) accent else PureCardSurface,
+                            border = if (isSelected) null else BorderStroke(1.dp, HairlineBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) Color.White.copy(alpha = 0.22f)
+                                            else accent.copy(alpha = 0.13f)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = resolveProfileAvatarIcon(profile.avatarEmoji),
+                                        contentDescription = profile.name,
+                                        tint = if (isSelected) Color.White else accent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = profile.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) Color.White else TextPrimaryDark
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -356,12 +428,12 @@ fun MainAppScaffold(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp),
+                        .height(56.dp),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Rounded.CameraAlt, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("تصوير الوصفة أو علبة الدواء بالكاميرا", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("تصوير الوصفة أو علبة الدواء بالكاميرا", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(
@@ -371,12 +443,13 @@ fun MainAppScaffold(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp)
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, HairlineBorder)
                 ) {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TealPrimary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("اختيار صورة وصفة من المعرض / واتساب", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("اختيار صورة وصفة من المعرض / واتساب", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimaryDark)
                 }
 
                 OutlinedButton(
@@ -386,12 +459,13 @@ fun MainAppScaffold(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp)
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, HairlineBorder)
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = TealPrimary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("تجربة وصفة طبية تجريبية (فورية)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("تجربة وصفة طبية تجريبية (فورية)", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))

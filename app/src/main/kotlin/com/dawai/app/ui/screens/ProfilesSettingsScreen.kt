@@ -1,5 +1,7 @@
 package com.dawai.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,8 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -33,21 +38,23 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,19 +71,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.data.prefs.AppPreferences
 import com.dawai.app.data.prefs.UserSettings
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.components.ArabicTimePickerDialog
+import com.dawai.app.ui.components.ProfileAvatarBadge
+import com.dawai.app.ui.components.resolveProfileAvatarIcon
+import com.dawai.app.ui.theme.AiryHeaderBrush
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DangerRed
 import com.dawai.app.ui.theme.DangerRedContainer
+import com.dawai.app.ui.theme.DeepClinicalTeal
+import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.ProfileAvatarChoices
 import com.dawai.app.ui.theme.ProfileColorPalette
-import com.dawai.app.ui.theme.ProfileEmojiChoices
+import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SoftCreamBackground
 import com.dawai.app.ui.theme.SuccessGreen
 import com.dawai.app.ui.theme.SuccessGreenContainer
+import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TealPrimary
+import com.dawai.app.ui.theme.TealPrimaryContainer
+import com.dawai.app.ui.theme.TextPrimaryDark
+import com.dawai.app.ui.theme.TextSecondaryMuted
 import com.dawai.app.ui.theme.WarningAmber
 import com.dawai.app.ui.theme.WarningAmberContainer
 import com.dawai.app.update.InAppUpdateState
@@ -103,356 +121,507 @@ fun ProfilesSettingsScreen(
         mutableStateOf(uiState.settings.geminiApiKey)
     }
     var showApiKey by remember { mutableStateOf(false) }
+    var isApiCardExpanded by remember(uiState.settings.hasApiKey) {
+        mutableStateOf(!uiState.settings.hasApiKey)
+    }
+
+    val showApiKeyDetails = isApiCardExpanded ||
+        !uiState.settings.hasApiKey ||
+        uiState.isTestingApiKey ||
+        uiState.apiTestStatusMessage != null
 
     LaunchedEffect(openAddProfileInitially) {
         if (openAddProfileInitially) {
             editingProfile = ProfileEntity(
                 name = "",
-                avatarEmoji = "👵",
-                colorHex = ProfileColorPalette.getOrNull(uiState.profiles.size % ProfileColorPalette.size)?.second ?: 0xFF1565C0,
+                avatarEmoji = "mother",
+                colorHex = ProfileColorPalette.getOrNull(uiState.profiles.size % ProfileColorPalette.size)?.second ?: 0xFF1E5FA8,
                 relation = "فرد من العائلة"
             )
             onConsumeAddProfileFlag()
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SoftCreamBackground)
     ) {
-        item {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(AiryHeaderBrush)
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "ملفات العائلة",
+                        text = "العائلة والإعدادات",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = DeepClinicalTeal
                     )
                     Text(
-                        text = "كل فرد له ألوانه الخاصة ومواعيد وجباته اليومية",
+                        text = "ملفات أفراد العائلة، التنبيهات، وقراءة الوصفات",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = TextSecondaryMuted
                     )
                 }
+                Spacer(modifier = Modifier.width(10.dp))
                 Button(
                     onClick = {
                         editingProfile = ProfileEntity(
                             name = "",
-                            avatarEmoji = "👵",
+                            avatarEmoji = "mother",
                             colorHex = ProfileColorPalette[uiState.profiles.size % ProfileColorPalette.size].second,
-                            relation = "أحد أفراد العائلة"
+                            relation = "فرد من العائلة"
                         )
                     },
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("إضافة")
+                    Text("فرد جديد", fontWeight = FontWeight.Bold)
                 }
             }
+            HorizontalDivider(color = HairlineBorder, thickness = 1.dp)
         }
 
-        items(uiState.profiles, key = { it.id }) { profile ->
-            ProfileCard(
-                profile = profile,
-                canDelete = uiState.profiles.size > 1,
-                onEdit = { editingProfile = profile },
-                onDelete = { onDeleteProfile(profile) }
-            )
-        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(key = "family_section_title") {
+                Text(
+                    text = "أفراد العائلة (${uiState.profiles.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimaryDark
+                )
+            }
 
-        // AI Settings Card
-        item {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "إعدادات قراءة الوصفات والتنبيهات",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
+            items(uiState.profiles, key = { it.id }) { profile ->
+                ProfileCard(
+                    profile = profile,
+                    canDelete = uiState.profiles.size > 1,
+                    onEdit = { editingProfile = profile },
+                    onDelete = { onDeleteProfile(profile) }
+                )
+            }
 
-        item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "مفتاح الذكاء الاصطناعي (Gemini API)",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (uiState.settings.hasApiKey) {
-                            "الحالة: متصل وجاهز لقراءة الوصفات الورقية والعلب ✓"
+            item(key = "settings_section_title") {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "الذكاء الاصطناعي والتنبيهات",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimaryDark
+                )
+            }
+
+            // Collapsible Verified Gemini API Key Card
+            item(key = "gemini_settings_card") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = PureCardSurface),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (uiState.settings.hasApiKey && !showApiKeyDetails) {
+                            SuccessGreen.copy(alpha = 0.32f)
                         } else {
-                            "أدخل مفتاح Gemini API المجاني من Google AI Studio لتفعيل قراءة صور الوصفات الحقيقية (أو استخدم الوضع التجريبي المدمج)."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (uiState.settings.hasApiKey) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                            HairlineBorder
+                        }
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = apiKeyDraft,
-                        onValueChange = { apiKeyDraft = it },
-                        label = { Text("مفتاح Gemini API") },
-                        placeholder = { Text("AIza...") },
-                        singleLine = true,
-                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showApiKey = !showApiKey }) {
-                                Icon(
-                                    imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = "إظهار أو إخفاء المفتاح"
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val hasUnsavedKeyChange = AppPreferences.sanitizeApiKey(apiKeyDraft) !=
-                        AppPreferences.sanitizeApiKey(uiState.settings.geminiApiKey)
-                    if (hasUnsavedKeyChange) {
-                        Surface(
-                            color = WarningAmberContainer,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "لديك مفتاح غير محفوظ بعد — اضغط (حفظ واختبار الاتصال) بالأسفل.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = WarningAmber,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (uiState.settings.hasApiKey) SuccessGreenContainer else TealPrimaryContainer
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.settings.hasApiKey) Icons.Rounded.CheckCircle else Icons.Rounded.Key,
+                                        contentDescription = null,
+                                        tint = if (uiState.settings.hasApiKey) SuccessGreen else TealPrimary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = if (uiState.settings.hasApiKey) {
+                                            "محرك القراءة الذكي مفعل"
+                                        } else {
+                                            "مفتاح الذكاء الاصطناعي (Gemini)"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TextPrimaryDark
+                                    )
+                                    val activeModelLabel = when (uiState.settings.geminiModel) {
+                                        UserSettings.GEMINI_MODEL_LITE -> "Flash-Lite (عالي التوفر)"
+                                        UserSettings.GEMINI_MODEL_ACCURATE -> "Neon (فائق الدقة)"
+                                        else -> "Helium (سريع وموصى به)"
+                                    }
+                                    Text(
+                                        text = if (uiState.settings.hasApiKey) {
+                                            "النموذج النشط: $activeModelLabel"
+                                        } else {
+                                            "أدخل مفتاح Gemini API لقراءة الوصفات الورقية"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (uiState.settings.hasApiKey) SuccessGreen else TextSecondaryMuted
+                                    )
+                                }
+                            }
+
+                            if (uiState.settings.hasApiKey && showApiKeyDetails) {
+                                IconButton(onClick = { isApiCardExpanded = false }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ExpandLess,
+                                        contentDescription = "طي تفاصيل المفتاح",
+                                        tint = TealPrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        if (uiState.settings.hasApiKey && !showApiKeyDetails) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                onClick = { isApiCardExpanded = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceVariantTint
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "إدارة أو اختبار المفتاح وتغيير النموذج",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TealPrimary
+                                    )
+                                    Icon(
+                                        Icons.Rounded.ExpandMore,
+                                        contentDescription = null,
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showApiKeyDetails) {
+                            Column(modifier = Modifier.padding(top = 12.dp)) {
+                                OutlinedTextField(
+                                    value = apiKeyDraft,
+                                    onValueChange = { apiKeyDraft = it },
+                                    label = { Text("مفتاح Gemini API") },
+                                    placeholder = { Text("AIza... أو AQ...") },
+                                    singleLine = true,
+                                    visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { showApiKey = !showApiKey }) {
+                                            Icon(
+                                                imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                contentDescription = "إظهار أو إخفاء المفتاح"
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                val hasUnsavedKeyChange = AppPreferences.sanitizeApiKey(apiKeyDraft) !=
+                                    AppPreferences.sanitizeApiKey(uiState.settings.geminiApiKey)
+                                if (hasUnsavedKeyChange) {
+                                    Surface(
+                                        color = WarningAmberContainer,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "لديك مفتاح غير محفوظ بعد — اضغط (حفظ واختبار الاتصال) بالأسفل.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = WarningAmber,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { onSaveAndTestApiKey(apiKeyDraft) },
+                                        enabled = !uiState.isTestingApiKey,
+                                        modifier = Modifier.weight(1.4f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text(
+                                            text = if (uiState.isTestingApiKey) "جارٍ الاختبار..." else "حفظ واختبار الاتصال",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onSaveApiKey(apiKeyDraft) },
+                                        enabled = !uiState.isTestingApiKey,
+                                        modifier = Modifier.weight(0.9f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, HairlineBorder)
+                                    ) {
+                                        Text("حفظ فقط")
+                                    }
+                                }
+
+                                uiState.apiTestStatusMessage?.let { statusMsg ->
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    val bg = when (uiState.apiTestSuccess) {
+                                        true -> SuccessGreenContainer
+                                        false -> DangerRedContainer
+                                        null -> SurfaceVariantTint
+                                    }
+                                    val fg = when (uiState.apiTestSuccess) {
+                                        true -> SuccessGreen
+                                        false -> DangerRed
+                                        null -> TextSecondaryMuted
+                                    }
+                                    Surface(
+                                        color = bg,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = statusMsg,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = fg,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text("دقة نموذج قراءة خط اليد:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_FAST,
+                                        onClick = { onSelectModel(UserSettings.GEMINI_MODEL_FAST) },
+                                        label = { Text("سريع وموصى به (Helium)") }
+                                    )
+                                    FilterChip(
+                                        selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_LITE,
+                                        onClick = { onSelectModel(UserSettings.GEMINI_MODEL_LITE) },
+                                        label = { Text("عالي التوفر (Flash-Lite)") }
+                                    )
+                                    FilterChip(
+                                        selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_ACCURATE,
+                                        onClick = { onSelectModel(UserSettings.GEMINI_MODEL_ACCURATE) },
+                                        label = { Text("فائق للخط الصعب (Neon)") }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Voice Alert & Alarm Test Card
+            item(key = "voice_alarm_card") {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = PureCardSurface),
+                    border = BorderStroke(1.dp, HairlineBorder)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(TealPrimaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.RecordVoiceOver,
+                                        contentDescription = null,
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "نطق اسم الدواء صوتياً",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TextPrimaryDark
+                                    )
+                                    Text(
+                                        text = "يقرأ التطبيق اسم الدواء والجرعة بالعربية عند الرنين لكبار السن",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondaryMuted
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = uiState.settings.voiceAlertEnabled,
+                                onCheckedChange = onToggleVoiceAlert
                             )
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { onSaveAndTestApiKey(apiKeyDraft) },
-                            enabled = !uiState.isTestingApiKey,
-                            modifier = Modifier.weight(1.4f),
-                            shape = RoundedCornerShape(14.dp)
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        OutlinedButton(
+                            onClick = onTriggerTestAlarm,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TealPrimary)
                         ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("تجربة جرس التنبيه وشاشة القفل الآن", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // App Updates & Version Card
+            item(key = "updates_card") {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = PureCardSurface),
+                    border = BorderStroke(1.dp, HairlineBorder)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(TealPrimaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "تحديثات التطبيق التلقائية",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimaryDark
+                                )
+                            }
+                            Surface(
+                                color = SurfaceVariantTint,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "v${uiState.installedVersionName}",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TealPrimary
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = when (val st = uiState.updateState) {
+                                is InAppUpdateState.Checking -> "جارٍ البحث عن تحديثات جديدة..."
+                                is InAppUpdateState.Downloading -> "جارٍ تنزيل الإصدار v${st.metadata.versionName} (${st.progressPercent}%)..."
+                                is InAppUpdateState.ReadyToInstall -> "الإصدار v${st.metadata.versionName} جاهز للتثبيت الآن"
+                                is InAppUpdateState.Available -> "يتوفر الإصدار الجديد v${st.metadata.versionName}"
+                                else -> "يتحقق التطبيق تلقائياً من التحديثات ويُنزّلها مباشرة داخل التطبيق."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondaryMuted
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val isReady = uiState.updateState is InAppUpdateState.ReadyToInstall
+                        Button(
+                            onClick = if (isReady) onInstallReadyUpdate else onCheckForUpdates,
+                            enabled = uiState.updateState !is InAppUpdateState.Checking &&
+                                uiState.updateState !is InAppUpdateState.Downloading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isReady) SuccessGreen else TealPrimary
+                            )
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (uiState.isTestingApiKey) "جارٍ الاختبار..." else "حفظ واختبار الاتصال",
+                                text = if (isReady) "تثبيت التحديث الجديد الآن" else "التحقق من وجود تحديث الآن",
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        OutlinedButton(
-                            onClick = { onSaveApiKey(apiKeyDraft) },
-                            enabled = !uiState.isTestingApiKey,
-                            modifier = Modifier.weight(0.9f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("حفظ فقط")
-                        }
-                    }
 
-                    uiState.apiTestStatusMessage?.let { statusMsg ->
                         Spacer(modifier = Modifier.height(8.dp))
-                        val bg = when (uiState.apiTestSuccess) {
-                            true -> SuccessGreenContainer
-                            false -> DangerRedContainer
-                            null -> MaterialTheme.colorScheme.surfaceVariant
-                        }
-                        val fg = when (uiState.apiTestSuccess) {
-                            true -> SuccessGreen
-                            false -> DangerRed
-                            null -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        Surface(
-                            color = bg,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+
+                        OutlinedButton(
+                            onClick = onShowCurrentWhatsNew,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, HairlineBorder)
                         ) {
-                            Text(
-                                text = statusMsg,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = fg,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text("دقة نموذج قراءة خط اليد:", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_FAST,
-                            onClick = { onSelectModel(UserSettings.GEMINI_MODEL_FAST) },
-                            label = { Text("سريع وموصى به (Helium)") }
-                        )
-                        FilterChip(
-                            selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_LITE,
-                            onClick = { onSelectModel(UserSettings.GEMINI_MODEL_LITE) },
-                            label = { Text("سريع عالي التوفر (Flash-Lite)") }
-                        )
-                        FilterChip(
-                            selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_ACCURATE,
-                            onClick = { onSelectModel(UserSettings.GEMINI_MODEL_ACCURATE) },
-                            label = { Text("فائق للخط الصعب (Neon)") }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Voice Alert & Alarm Test Card
-        item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                Icons.Rounded.RecordVoiceOver,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text("نطق اسم الدواء صوتياً بالعربية", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "يقرأ التطبيق اسم الدواء والجرعة بصوت واضح عند رنين المنبه لكبار السن",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = uiState.settings.voiceAlertEnabled,
-                            onCheckedChange = onToggleVoiceAlert
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    OutlinedButton(
-                        onClick = onTriggerTestAlarm,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-                    ) {
-                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("تجربة جرس التنبيه وشاشة القفل الآن", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // App Updates & Version Card
-        item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.SystemUpdate,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            Icon(Icons.Rounded.NewReleases, contentDescription = null, modifier = Modifier.size(18.dp), tint = TealPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("تحديثات التطبيق التلقائية", style = MaterialTheme.typography.titleMedium)
+                            Text("ما الجديد في هذا الإصدار؟", color = TextPrimaryDark)
                         }
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = "v${uiState.installedVersionName}",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = when (val st = uiState.updateState) {
-                            is InAppUpdateState.Checking -> "جارٍ البحث عن تحديثات جديدة..."
-                            is InAppUpdateState.Downloading -> "جارٍ تنزيل الإصدار v${st.metadata.versionName} (${st.progressPercent}%)..."
-                            is InAppUpdateState.ReadyToInstall -> "الإصدار v${st.metadata.versionName} جاهز للتثبيت الآن ✓"
-                            is InAppUpdateState.Available -> "يتوفر الإصدار الجديد v${st.metadata.versionName}"
-                            else -> "يتحقق التطبيق تلقائياً من التحديثات ويُنزّلها داخل التطبيق دون الحاجة لفتح المتصفح."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val isReady = uiState.updateState is InAppUpdateState.ReadyToInstall
-                    Button(
-                        onClick = if (isReady) onInstallReadyUpdate else onCheckForUpdates,
-                        enabled = uiState.updateState !is InAppUpdateState.Checking &&
-                            uiState.updateState !is InAppUpdateState.Downloading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isReady) SuccessGreen else MaterialTheme.colorScheme.primary
-                        )
-                    ) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isReady) "تثبيت التحديث الجديد الآن" else "التحقق من وجود تحديث الآن",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = onShowCurrentWhatsNew,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.NewReleases, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("ما الجديد في هذا الإصدار؟")
                     }
                 }
             }
@@ -460,7 +629,7 @@ fun ProfilesSettingsScreen(
     }
 
     editingProfile?.let { profileToEdit ->
-        EditProfileDialog(
+        EditProfileSheet(
             initial = profileToEdit,
             onDismiss = { editingProfile = null },
             onSave = { updated ->
@@ -482,8 +651,8 @@ private fun ProfileCard(
 
     Card(
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.35f))
+        colors = CardDefaults.cardColors(containerColor = PureCardSurface),
+        border = BorderStroke(1.dp, HairlineBorder)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -491,23 +660,22 @@ private fun ProfileCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(profile.avatarEmoji, fontSize = 26.sp)
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    ProfileAvatarBadge(
+                        avatarKeyOrLegacy = profile.avatarEmoji,
+                        name = profile.name,
+                        accent = accent,
+                        size = 50.dp
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(profile.name, style = MaterialTheme.typography.titleLarge, color = accent)
+                        Text(profile.name, style = MaterialTheme.typography.titleLarge, color = TextPrimaryDark)
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             profile.relation,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = accent,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -521,7 +689,7 @@ private fun ProfileCard(
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = "حذف الملف",
-                                tint = MaterialTheme.colorScheme.error
+                                tint = DangerRed
                             )
                         }
                     }
@@ -529,27 +697,50 @@ private fun ProfileCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MealRoutinePill("الفطور", profile.breakfastMinutes, Modifier.weight(1f))
+                MealRoutinePill("الغداء", profile.lunchMinutes, Modifier.weight(1f))
+                MealRoutinePill("العشاء", profile.dinnerMinutes, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MealRoutinePill(label: String, minutes: Int, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = SurfaceVariantTint
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextSecondaryMuted)
             Text(
-                text = "الفطور ${ArabicFormatters.formatMinutesArabic(profile.breakfastMinutes)} • " +
-                    "الغداء ${ArabicFormatters.formatMinutesArabic(profile.lunchMinutes)} • " +
-                    "العشاء ${ArabicFormatters.formatMinutesArabic(profile.dinnerMinutes)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = ArabicFormatters.formatMinutesArabic(minutes),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextPrimaryDark,
+                fontWeight = FontWeight.Bold
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun EditProfileDialog(
+private fun EditProfileSheet(
     initial: ProfileEntity,
     onDismiss: () -> Unit,
     onSave: (ProfileEntity) -> Unit
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var relation by remember { mutableStateOf(initial.relation) }
-    var emoji by remember { mutableStateOf(initial.avatarEmoji) }
+    var avatarKey by remember { mutableStateOf(initial.avatarEmoji) }
     var colorHex by remember { mutableLongStateOf(initial.colorHex) }
     var wakeUp by remember { mutableIntStateOf(initial.wakeUpMinutes) }
     var breakfast by remember { mutableIntStateOf(initial.breakfastMinutes) }
@@ -558,104 +749,159 @@ private fun EditProfileDialog(
     var bedtime by remember { mutableIntStateOf(initial.bedtimeMinutes) }
     var pickingSlot by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val selectedColor = Color(colorHex)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (initial.id == 0L) "إضافة فرد جديد من العائلة" else "تعديل ملف ${initial.name}",
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("الاسم (مثل: أمي، أبي، سارة) *") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    OutlinedTextField(
-                        value = relation,
-                        onValueChange = { relation = it },
-                        label = { Text("صلة القرابة") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    Text("الرمز:", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ProfileEmojiChoices.forEach { e ->
-                            FilterChip(
-                                selected = emoji == e,
-                                onClick = { emoji = e },
-                                label = { Text(e, fontSize = 18.sp) }
-                            )
-                        }
-                    }
-                }
-                item {
-                    Text("اللون المميز للتنبيهات:", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ProfileColorPalette.forEach { (_, hex) ->
-                            val isSelected = colorHex == hex
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(hex))
-                                    .clickable { colorHex = hex },
-                                contentAlignment = Alignment.Center
+        sheetState = sheetState,
+        containerColor = PureCardSurface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(
+                    text = if (initial.id == 0L) "إضافة فرد جديد من العائلة" else "تعديل ملف ${initial.name}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DeepClinicalTeal
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("الاسم (مثل: أمي، أبي، سارة) *") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = relation,
+                    onValueChange = { relation = it },
+                    label = { Text("صلة القرابة") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            item {
+                Text("الأيقونة:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ProfileAvatarChoices.forEach { (key, label) ->
+                        val isSelected = avatarKey == key
+                        Surface(
+                            onClick = { avatarKey = key },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) selectedColor else PureCardSurface,
+                            border = if (isSelected) null else BorderStroke(1.dp, HairlineBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                if (isSelected) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                                }
+                                Icon(
+                                    imageVector = resolveProfileAvatarIcon(key),
+                                    contentDescription = label,
+                                    tint = if (isSelected) Color.White else selectedColor,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) Color.White else TextPrimaryDark
+                                )
                             }
                         }
                     }
                 }
-                item {
-                    Text("أوقات الروتين اليومي (تُستخدم تلقائياً عند قراءة الوصفة):", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    RoutineTimeRow("الاستيقاظ", wakeUp) { pickingSlot = "WAKE" }
-                    RoutineTimeRow("الفطور", breakfast) { pickingSlot = "BREAKFAST" }
-                    RoutineTimeRow("الغداء", lunch) { pickingSlot = "LUNCH" }
-                    RoutineTimeRow("العشاء", dinner) { pickingSlot = "DINNER" }
-                    RoutineTimeRow("قبل النوم", bedtime) { pickingSlot = "BEDTIME" }
+            }
+            item {
+                Text("اللون المميز للتنبيهات:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ProfileColorPalette.forEach { (_, hex) ->
+                        val isSelected = colorHex == hex
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .clickable { colorHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        initial.copy(
-                            name = name,
-                            relation = relation.ifBlank { "فرد من العائلة" },
-                            avatarEmoji = emoji,
-                            colorHex = colorHex,
-                            wakeUpMinutes = wakeUp,
-                            breakfastMinutes = breakfast,
-                            lunchMinutes = lunch,
-                            dinnerMinutes = dinner,
-                            bedtimeMinutes = bedtime
-                        )
-                    )
-                },
-                enabled = name.isNotBlank()
-            ) {
-                Text("حفظ الملف")
+            item {
+                Text(
+                    text = "أوقات الروتين اليومي (لتوزيع الجرعات تلقائياً):",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextPrimaryDark
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RoutineTimeTile("الاستيقاظ", wakeUp, Modifier.weight(1f)) { pickingSlot = "WAKE" }
+                        RoutineTimeTile("الفطور", breakfast, Modifier.weight(1f)) { pickingSlot = "BREAKFAST" }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RoutineTimeTile("الغداء", lunch, Modifier.weight(1f)) { pickingSlot = "LUNCH" }
+                        RoutineTimeTile("العشاء", dinner, Modifier.weight(1f)) { pickingSlot = "DINNER" }
+                    }
+                    RoutineTimeTile("قبل النوم", bedtime, Modifier.fillMaxWidth()) { pickingSlot = "BEDTIME" }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = {
+                        onSave(
+                            initial.copy(
+                                name = name,
+                                relation = relation.ifBlank { "فرد من العائلة" },
+                                avatarEmoji = avatarKey,
+                                colorHex = colorHex,
+                                wakeUpMinutes = wakeUp,
+                                breakfastMinutes = breakfast,
+                                lunchMinutes = lunch,
+                                dinnerMinutes = dinner,
+                                bedtimeMinutes = bedtime
+                            )
+                        )
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("حفظ الملف", fontWeight = FontWeight.Bold)
+                }
+            }
         }
-    )
+    }
 
     pickingSlot?.let { slot ->
         val current = when (slot) {
@@ -683,25 +929,30 @@ private fun EditProfileDialog(
 }
 
 @Composable
-private fun RoutineTimeRow(label: String, minutes: Int, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+private fun RoutineTimeTile(
+    label: String,
+    minutes: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceVariantTint,
+        border = BorderStroke(1.dp, HairlineBorder)
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(10.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = TextSecondaryMuted)
             Text(
                 text = ArabicFormatters.formatMinutesArabic(minutes),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = TealPrimary,
+                fontWeight = FontWeight.Bold
             )
         }
     }

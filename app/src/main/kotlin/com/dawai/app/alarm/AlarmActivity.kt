@@ -11,6 +11,14 @@ import android.speech.tts.TextToSpeech
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
@@ -40,9 +47,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -54,9 +63,17 @@ import coil.compose.AsyncImage
 import com.dawai.app.data.ai.MealRelation
 import com.dawai.app.data.ai.MedicationForm
 import com.dawai.app.data.prefs.AppPreferences
+import com.dawai.app.ui.components.MedicationFormIllustration
+import com.dawai.app.ui.components.ProfileAvatarBadge
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DawaiTheme
+import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SoftCreamBackground
 import com.dawai.app.ui.theme.SuccessGreen
+import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TextPrimaryDark
+import com.dawai.app.ui.theme.TextSecondaryMuted
 import com.dawai.app.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 import java.io.File
@@ -72,7 +89,7 @@ data class AlarmUiPayload(
     val medNameOriginal: String,
     val doseQuantity: String,
     val mealLabel: String,
-    val formEmoji: String,
+    val medForm: MedicationForm = MedicationForm.TABLET,
     val pillPhotoPath: String,
     val scheduledDateEpochDay: Long,
     val scheduledTimeMinutes: Int,
@@ -93,13 +110,13 @@ class AlarmActivity : ComponentActivity() {
             medicationId = intent.getLongExtra(AlarmExtras.MEDICATION_ID, -1L),
             profileId = intent.getLongExtra(AlarmExtras.PROFILE_ID, -1L),
             profileName = intent.getStringExtra(AlarmExtras.PROFILE_NAME).orEmpty().ifBlank { "أنا" },
-            profileEmoji = intent.getStringExtra(AlarmExtras.PROFILE_EMOJI).orEmpty().ifBlank { "👤" },
-            profileColorHex = intent.getLongExtra(AlarmExtras.PROFILE_COLOR, 0xFF00796B),
+            profileEmoji = intent.getStringExtra(AlarmExtras.PROFILE_EMOJI).orEmpty().ifBlank { "self" },
+            profileColorHex = intent.getLongExtra(AlarmExtras.PROFILE_COLOR, 0xFF0B7266),
             medNameArabic = intent.getStringExtra(AlarmExtras.MED_NAME_ARABIC).orEmpty().ifBlank { "دواء مجدول" },
             medNameOriginal = intent.getStringExtra(AlarmExtras.MED_NAME_ORIGINAL).orEmpty(),
             doseQuantity = intent.getStringExtra(AlarmExtras.DOSE_QUANTITY).orEmpty().ifBlank { "جرعة واحدة" },
             mealLabel = MealRelation.fromCode(intent.getStringExtra(AlarmExtras.MEAL_RELATION)).arabicLabel,
-            formEmoji = MedicationForm.fromCode(intent.getStringExtra(AlarmExtras.MED_FORM)).emoji,
+            medForm = MedicationForm.fromCode(intent.getStringExtra(AlarmExtras.MED_FORM)),
             pillPhotoPath = intent.getStringExtra(AlarmExtras.PILL_PHOTO_PATH).orEmpty(),
             scheduledDateEpochDay = intent.getLongExtra(AlarmExtras.SCHEDULED_DATE_EPOCH_DAY, -1L),
             scheduledTimeMinutes = intent.getIntExtra(AlarmExtras.SCHEDULED_TIME_MINUTES, 8 * 60 + 30),
@@ -210,15 +227,43 @@ fun AlarmFullScreenContent(
     onSkip: () -> Unit
 ) {
     val accent = Color(payload.profileColorHex)
+    val pulseTransition = rememberInfiniteTransition(label = "alarm_halo")
+    val haloScale by pulseTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.24f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "halo_scale"
+    )
+    val haloAlpha by pulseTransition.animateFloat(
+        initialValue = 0.22f,
+        targetValue = 0.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "halo_alpha"
+    )
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = accent.copy(alpha = 0.12f)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        accent.copy(alpha = 0.14f),
+                        SoftCreamBackground,
+                        SoftCreamBackground
+                    )
+                )
+            )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 36.dp),
+                .padding(horizontal = 22.dp, vertical = 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -226,17 +271,18 @@ fun AlarmFullScreenContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(
                     color = accent,
-                    shape = RoundedCornerShape(50.dp)
+                    shape = RoundedCornerShape(50.dp),
+                    shadowElevation = 2.dp
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Alarm,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -247,19 +293,17 @@ fun AlarmFullScreenContent(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = payload.profileEmoji, fontSize = 42.sp)
-                }
+                ProfileAvatarBadge(
+                    avatarKeyOrLegacy = payload.profileEmoji,
+                    name = payload.profileName,
+                    accent = accent,
+                    size = 66.dp,
+                    filled = false
+                )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = payload.profileName,
@@ -269,12 +313,13 @@ fun AlarmFullScreenContent(
                 )
             }
 
-            // Center Medicine Card
+            // Center Medicine Card with Breathing Concentric Halo
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                shape = RoundedCornerShape(30.dp),
+                colors = CardDefaults.cardColors(containerColor = PureCardSurface),
+                border = BorderStroke(1.dp, HairlineBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -289,45 +334,63 @@ fun AlarmFullScreenContent(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(150.dp)
+                                .height(148.dp)
                                 .clip(RoundedCornerShape(18.dp))
                         )
                     } else {
                         Box(
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(accent.copy(alpha = 0.12f)),
+                            modifier = Modifier.size(134.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = payload.formEmoji, fontSize = 38.sp)
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val baseRadius = size.minDimension / 2.4f
+                                drawCircle(
+                                    color = accent.copy(alpha = haloAlpha),
+                                    radius = baseRadius * haloScale
+                                )
+                                drawCircle(
+                                    color = accent.copy(alpha = haloAlpha * 1.4f),
+                                    radius = baseRadius * (0.86f + (haloScale - 1f) * 0.6f)
+                                )
+                            }
+                            MedicationFormIllustration(
+                                form = payload.medForm,
+                                accent = accent,
+                                size = 86.dp
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
                         text = payload.medNameArabic,
                         style = MaterialTheme.typography.headlineMedium,
                         textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = TextPrimaryDark
                     )
 
                     if (payload.medNameOriginal.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = payload.medNameOriginal,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = SurfaceVariantTint,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = payload.medNameOriginal,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextSecondaryMuted,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Surface(
-                        color = accent.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(16.dp)
+                        color = accent.copy(alpha = 0.11f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f))
                     ) {
                         Text(
                             text = "${payload.doseQuantity}  •  ${payload.mealLabel}",
@@ -340,7 +403,7 @@ fun AlarmFullScreenContent(
                 }
             }
 
-            // Bottom Oversized Action Buttons
+            // Ergonomic Thumb-Zone Actions
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -353,34 +416,40 @@ fun AlarmFullScreenContent(
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
                 ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(26.dp))
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(text = "تم تناول الجرعة", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(text = "تم تناول الجرعة", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
 
-                Button(
-                    onClick = onSnooze,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WarningAmber)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(24.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "غفوة ١٥ دقيقة", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                }
+                    Button(
+                        onClick = onSnooze,
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = WarningAmber)
+                    ) {
+                        Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(21.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "غفوة ١٥ دقيقة", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
 
-                OutlinedButton(
-                    onClick = onSkip,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "تخطي هذه الجرعة", fontSize = 16.sp)
+                    OutlinedButton(
+                        onClick = onSkip,
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp), tint = TextSecondaryMuted)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "تخطي", fontSize = 15.sp, color = TextPrimaryDark)
+                    }
                 }
             }
         }

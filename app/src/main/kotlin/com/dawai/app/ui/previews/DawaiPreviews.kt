@@ -22,9 +22,9 @@ import com.dawai.app.ui.screens.TodayScreen
 import com.dawai.app.ui.theme.DawaiTheme
 
 private val sampleProfiles = listOf(
-    ProfileEntity(id = 1, name = "أنا", avatarEmoji = "👤", colorHex = 0xFF00796B, relation = "شخصي"),
-    ProfileEntity(id = 2, name = "أمي", avatarEmoji = "👵", colorHex = 0xFFD84315, relation = "الوالدة"),
-    ProfileEntity(id = 3, name = "أبي", avatarEmoji = "👴", colorHex = 0xFF1565C0, relation = "الوالد")
+    ProfileEntity(id = 1, name = "أنا", avatarEmoji = "self", colorHex = 0xFF0B7266, relation = "شخصي"),
+    ProfileEntity(id = 2, name = "أمي", avatarEmoji = "mother", colorHex = 0xFFD4552D, relation = "الوالدة"),
+    ProfileEntity(id = 3, name = "أبي", avatarEmoji = "father", colorHex = 0xFF1E5FA8, relation = "الوالد")
 )
 
 private val sampleMed1 = MedicationEntity(
@@ -150,13 +150,13 @@ fun AlarmScreenPreview() {
                 medicationId = 10L,
                 profileId = 2L,
                 profileName = "أمي",
-                profileEmoji = "👵",
-                profileColorHex = 0xFFD84315,
+                profileEmoji = "mother",
+                profileColorHex = 0xFFD4552D,
                 medNameArabic = "أموكسيل ٥٠٠ ملجم",
                 medNameOriginal = "Amoxil 500mg",
                 doseQuantity = "كبسولة واحدة",
                 mealLabel = "بعد الأكل",
-                formEmoji = "💊",
+                medForm = MedicationForm.CAPSULE,
                 pillPhotoPath = "",
                 scheduledDateEpochDay = 20000L,
                 scheduledTimeMinutes = 8 * 60 + 30,
@@ -197,7 +197,7 @@ fun ProfilesSettingsScreenPreview() {
         ProfilesSettingsScreen(
             uiState = DawaiUiState(
                 profiles = sampleProfiles,
-                settings = UserSettings(geminiApiKey = "", voiceAlertEnabled = true)
+                settings = UserSettings(geminiApiKey = "AIzaPreviewVerifiedKey", voiceAlertEnabled = true)
             ),
             openAddProfileInitially = false,
             onConsumeAddProfileFlag = {},

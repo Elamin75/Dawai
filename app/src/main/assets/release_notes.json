@@ -2,13 +2,13 @@
   "headlineAr": "ما الجديد في تحديث «دوائي»",
   "headlineEn": "What is New in Dawai",
   "ar": [
-    "تحديثات تلقائية داخل التطبيق: يفحص التطبيق وجود إصدار جديد ويُنزّله تلقائياً لتثبيته بضغطة واحدة دون فتح GitHub.",
-    "زر (حفظ واختبار الاتصال) لمفتاح Gemini مع تنظيف الرموز الخفية وتوضيح سبب أي خطأ (مثل الحاجة لـ VPN) وتبديل سريع تلقائي لنموذج Flash-Lite.",
-    "كاميرا عربية مدمجة لتصوير الوصفات والعلب مع الفلاش دون الاعتماد على تنزيلات Google Play."
+    "تصميم طبي فاخر جديد كلياً بخط Tajawal العربي ورسوم طبية متجهية مخصصة بدون رموز عشوائية، مع بطاقة التزام دائرية وتأكيد لمسي.",
+    "مراجعة أسرع للوصفات مع طي تلقائي للأدوية المؤكدة، وشريط سفلي نظيف دون تداخل الأزرار في الإعدادات.",
+    "تحديثات تلقائية داخل التطبيق وكاميرا مدمجة وزر حفظ واختبار مفتاح Gemini بضغطة واحدة."
   ],
   "en": [
-    "Automatic in-app updates: checks, downloads, and installs new releases inside Dawai with one tap without opening GitHub.",
-    "One-tap Gemini API key save-and-test button with invisible RTL character cleanup, clear geo/VPN error diagnostics, and fast Flash-Lite failover.",
-    "Built-in Arabic CameraX prescription scanner with flash and zero Play Store dynamic module dependency."
+    "Complete clinical-luxury UI refresh with bundled Tajawal Arabic typography, bespoke vector medical illustrations, circular adherence gauge, and haptic feedback.",
+    "Streamlined prescription review with smart progressive disclosure, refreshed bottom sheets, and clean settings navigation.",
+    "Automatic in-app updates, built-in CameraX scanner, and one-tap Gemini key testing."
   ]
 }

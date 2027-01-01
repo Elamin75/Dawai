@@ -53,11 +53,11 @@ class AlarmReceiver : BroadcastReceiver() {
             context, intent, notificationId, AlarmActionReceiver.ACTION_SKIP, notificationId + 3
         )
 
-        val title = "$profileEmoji موعد دواء $profileName"
+        val title = "موعد دواء $profileName"
         val body = "$medNameArabic — $doseQuantity ($mealLabel)"
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_dawai)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -68,7 +68,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setOngoing(true)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
-            .addAction(0, "✓ تم التناول", takenPendingIntent)
+            .addAction(0, "تم التناول", takenPendingIntent)
             .addAction(0, "غفوة ١٥ د", snoozePendingIntent)
             .addAction(0, "تخطي", skipPendingIntent)
             .build()

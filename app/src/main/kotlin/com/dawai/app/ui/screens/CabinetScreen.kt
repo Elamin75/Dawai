@@ -1,8 +1,10 @@
 package com.dawai.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,29 +19,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Medication
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,10 +53,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.dawai.app.alarm.ScheduleCalculator
 import com.dawai.app.data.ai.MealRelation
@@ -63,9 +68,23 @@ import com.dawai.app.data.local.PrescriptionEntity
 import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.components.ArabicTimePickerDialog
+import com.dawai.app.ui.components.CustomSegmentedTabRow
 import com.dawai.app.ui.components.FullScreenPrescriptionDialog
+import com.dawai.app.ui.components.MedicationFormIllustration
 import com.dawai.app.ui.components.ProfileFilterBar
+import com.dawai.app.ui.components.resolveProfileAvatarIcon
+import com.dawai.app.ui.theme.AiryHeaderBrush
 import com.dawai.app.ui.theme.ArabicFormatters
+import com.dawai.app.ui.theme.DangerRed
+import com.dawai.app.ui.theme.DeepClinicalTeal
+import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SoftCreamBackground
+import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TealPrimary
+import com.dawai.app.ui.theme.TealPrimaryContainer
+import com.dawai.app.ui.theme.TextPrimaryDark
+import com.dawai.app.ui.theme.TextSecondaryMuted
 import java.io.File
 
 @Composable
@@ -88,80 +107,83 @@ fun CabinetScreen(
         durationDays: Int
     ) -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = الأدوية, 1 = سجل الوصفات
-    var showManualDialog by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = الأدوية, 1 = أرشيف الوصفات
+    var showManualSheet by remember { mutableStateOf(false) }
     var viewingPrescription by remember { mutableStateOf<PrescriptionEntity?>(null) }
 
     val profilesById = uiState.profiles.associateBy { it.id }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-            Column(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SoftCreamBackground)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(AiryHeaderBrush)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
                     Text(
-                        text = "خزانة الأدوية والوصفات",
+                        text = "خزانة الأدوية",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = DeepClinicalTeal
                     )
-                    OutlinedButton(
-                        onClick = { showManualDialog = true },
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("إضافة يدوياً")
-                    }
+                    Text(
+                        text = "الأدوية النشطة وأرشيف الوصفات المصوّرة",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondaryMuted
+                    )
                 }
-
-                ProfileFilterBar(
-                    profiles = uiState.profiles,
-                    selectedProfileId = uiState.selectedProfileId,
-                    onSelectProfile = onSelectProfile,
-                    onAddProfileClick = onAddProfileClick
-                )
-
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                OutlinedButton(
+                    onClick = { showManualSheet = true },
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    SegmentedButton(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = { Icon(Icons.Rounded.Medication, contentDescription = null) }
-                    ) {
-                        Text("الأدوية (${uiState.allMedications.size})")
-                    }
-                    SegmentedButton(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = { Icon(Icons.Rounded.Description, contentDescription = null) }
-                    ) {
-                        Text("سجل الوصفات (${uiState.prescriptions.size})")
-                    }
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = TealPrimary)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("يدوياً", color = TealPrimary, fontWeight = FontWeight.Bold)
                 }
             }
+
+            ProfileFilterBar(
+                profiles = uiState.profiles,
+                selectedProfileId = uiState.selectedProfileId,
+                onSelectProfile = onSelectProfile,
+                onAddProfileClick = onAddProfileClick
+            )
+
+            CustomSegmentedTabRow(
+                options = listOf(
+                    "الأدوية (${uiState.allMedications.size})",
+                    "أرشيف الوصفات (${uiState.prescriptions.size})"
+                ),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            )
+            HorizontalDivider(color = HairlineBorder, thickness = 1.dp)
         }
 
         if (selectedTab == 0) {
             if (uiState.allMedications.isEmpty()) {
-                BoxEmptyState(
-                    emoji = "🗄️",
+                VectorEmptyState(
+                    icon = Icons.Rounded.Medication,
                     title = "خزانة الأدوية فارغة حالياً",
-                    subtitle = "امسح روشتة بالكاميرا أو اضغط (إضافة يدوياً) لتسجيل أول دواء."
+                    subtitle = "امسح روشتة بالكاميرا أو اضغط (يدوياً) لإضافة أول دواء ومتابعة جرعاته."
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.allMedications, key = { it.id }) { med ->
@@ -177,15 +199,15 @@ fun CabinetScreen(
             }
         } else {
             if (uiState.prescriptions.isEmpty()) {
-                BoxEmptyState(
-                    emoji = "📄",
+                VectorEmptyState(
+                    icon = Icons.Rounded.Description,
                     title = "لا توجد وصفات محفوظة بعد",
-                    subtitle = "كل وصفة تمسحها تُحفظ صورتها الأصلية هنا للرجوع إليها في الصيدلية أو عند الطبيب."
+                    subtitle = "كل وصفة تمسحها تُحفظ صورتها الأصلية هنا للرجوع إليها بسهولة في الصيدلية أو عند الطبيب."
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.prescriptions, key = { it.id }) { rx ->
@@ -204,25 +226,29 @@ fun CabinetScreen(
         }
     }
 
-    if (showManualDialog && uiState.profiles.isNotEmpty()) {
+    if (showManualSheet && uiState.profiles.isNotEmpty()) {
         val defaultProfileId = uiState.selectedProfileId ?: uiState.profiles.first().id
-        ManualAddMedicationDialog(
+        ManualAddMedicationSheet(
             profiles = uiState.profiles,
             initialProfileId = defaultProfileId,
-            onDismiss = { showManualDialog = false },
+            onDismiss = { showManualSheet = false },
             onSave = { profileId, nameAr, nameOrig, qty, form, meal, prn, times, days ->
                 onAddManualMedication(profileId, nameAr, nameOrig, qty, form, meal, prn, times, days)
-                showManualDialog = false
+                showManualSheet = false
             }
         )
     }
 
     viewingPrescription?.let { rx ->
-        FullScreenPrescriptionDialog(
-            imagePath = rx.imagePath,
-            title = rx.doctorName.ifBlank { "وصفة طبية محفوظة" },
-            onDismiss = { viewingPrescription = null }
-        )
+        if (rx.imagePath.isNotBlank()) {
+            FullScreenPrescriptionDialog(
+                imagePath = rx.imagePath,
+                title = rx.doctorName.ifBlank { "وصفة طبية محفوظة" },
+                onDismiss = { viewingPrescription = null }
+            )
+        } else {
+            viewingPrescription = null
+        }
     }
 }
 
@@ -233,18 +259,18 @@ private fun CabinetMedicationCard(
     onToggleActive: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val accent = Color(profile?.colorHex ?: 0xFF00796B)
+    val accent = Color(profile?.colorHex ?: 0xFF0B7266)
     val form = MedicationForm.fromCode(med.form)
     val meal = MealRelation.fromCode(med.mealRelation)
     val timesFormatted = ScheduleCalculator.parseScheduleMinutes(med.scheduleTimesCsv)
         .joinToString(" • ") { ArabicFormatters.formatMinutesArabic(it) }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (med.isActive) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+            containerColor = if (med.isActive) PureCardSurface else SurfaceVariantTint.copy(alpha = 0.72f)
         ),
-        border = BorderStroke(1.dp, accent.copy(alpha = if (med.isActive) 0.3f else 0.12f))
+        border = BorderStroke(1.dp, if (med.isActive) HairlineBorder else HairlineBorder.copy(alpha = 0.6f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -253,15 +279,35 @@ private fun CabinetMedicationCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Text(form.emoji, fontSize = 26.sp)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(text = med.nameArabic, style = MaterialTheme.typography.titleLarge)
+                    val photoPath = med.pillPhotoPath
+                    if (!photoPath.isNullOrBlank() && File(photoPath).exists()) {
+                        AsyncImage(
+                            model = File(photoPath),
+                            contentDescription = med.nameArabic,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                    } else {
+                        MedicationFormIllustration(form = form, accent = accent, size = 48.dp)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = med.nameArabic,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimaryDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         if (med.nameOriginal.isNotBlank()) {
                             Text(
                                 text = med.nameOriginal,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = TextSecondaryMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -273,7 +319,7 @@ private fun CabinetMedicationCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -281,46 +327,80 @@ private fun CabinetMedicationCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 profile?.let {
-                    Surface(color = accent.copy(alpha = 0.15f), shape = RoundedCornerShape(10.dp)) {
-                        Text(
-                            text = "${it.avatarEmoji} ${it.name}",
-                            color = accent,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                    Surface(
+                        color = accent.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = resolveProfileAvatarIcon(it.avatarEmoji),
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = it.name,
+                                color = accent,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
                 Text(
                     text = "${med.doseQuantity} • ${meal.arabicLabel}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = TextPrimaryDark
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (med.isAsNeeded) {
-                        "عند اللزوم فقط"
-                    } else {
-                        "المواعيد: $timesFormatted (${ArabicFormatters.formatDurationArabic(med.durationDays)})"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = SurfaceVariantTint,
                     modifier = Modifier.weight(1f)
-                )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = TealPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (med.isAsNeeded) {
+                                "عند اللزوم فقط"
+                            } else {
+                                "$timesFormatted (${ArabicFormatters.formatDurationArabic(med.durationDays)})"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TealPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
+                Spacer(modifier = Modifier.width(6.dp))
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "حذف الدواء",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = DangerRed
                     )
                 }
             }
@@ -336,11 +416,11 @@ private fun PrescriptionVaultCard(
     onOpenImage: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val accent = Color(profile?.colorHex ?: 0xFF00796B)
+    val accent = Color(profile?.colorHex ?: 0xFF0B7266)
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = PureCardSurface),
+        border = BorderStroke(1.dp, HairlineBorder),
         modifier = Modifier.clickable(onClick = onOpenImage)
     ) {
         Row(
@@ -355,38 +435,74 @@ private fun PrescriptionVaultCard(
                     contentDescription = "صورة الوصفة",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(76.dp)
+                        .size(72.dp)
                         .clip(RoundedCornerShape(14.dp))
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(accent.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Description,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
             }
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = prescription.doctorName.ifBlank { "وصفة طبية" },
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimaryDark
                 )
                 if (prescription.visitDate.isNotBlank()) {
                     Text(
                         text = "التاريخ: ${prescription.visitDate}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = TextSecondaryMuted
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     profile?.let {
-                        Text(
-                            text = "${it.avatarEmoji} ${it.name}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = accent,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Surface(
+                            color = accent.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = resolveProfileAvatarIcon(it.avatarEmoji),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = it.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = accent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                     Text(
-                        text = "• $linkedMedCount أدوية",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "$linkedMedCount أدوية",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondaryMuted
                     )
                 }
             }
@@ -395,7 +511,7 @@ private fun PrescriptionVaultCard(
                 Icon(
                     Icons.Rounded.DeleteOutline,
                     contentDescription = "حذف الوصفة",
-                    tint = MaterialTheme.colorScheme.error
+                    tint = DangerRed
                 )
             }
         }
@@ -403,7 +519,7 @@ private fun PrescriptionVaultCard(
 }
 
 @Composable
-private fun BoxEmptyState(emoji: String, title: String, subtitle: String) {
+private fun VectorEmptyState(icon: ImageVector, title: String, subtitle: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -411,21 +527,40 @@ private fun BoxEmptyState(emoji: String, title: String, subtitle: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(emoji, fontSize = 52.sp)
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(TealPrimaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = TealPrimary,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = TextPrimaryDark,
+            textAlign = TextAlign.Center
+        )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            subtitle,
+            text = subtitle,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = TextSecondaryMuted,
+            textAlign = TextAlign.Center
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ManualAddMedicationDialog(
+private fun ManualAddMedicationSheet(
     profiles: List<ProfileEntity>,
     initialProfileId: Long,
     onDismiss: () -> Unit,
@@ -442,139 +577,187 @@ private fun ManualAddMedicationDialog(
     var durationDays by remember { mutableIntStateOf(7) }
     var showAddTimePicker by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة دواء يدوياً", style = MaterialTheme.typography.titleLarge) },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    Text("الملف الشخصي:", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        profiles.forEach { p ->
-                            FilterChip(
-                                selected = selectedProfileId == p.id,
-                                onClick = { selectedProfileId = p.id },
-                                label = { Text("${p.avatarEmoji} ${p.name}") }
-                            )
+        sheetState = sheetState,
+        containerColor = PureCardSurface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(
+                    text = "إضافة دواء يدوياً",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DeepClinicalTeal
+                )
+            }
+            item {
+                Text("الملف الشخصي:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    profiles.forEach { p ->
+                        val accent = Color(p.colorHex)
+                        val isSelected = selectedProfileId == p.id
+                        Surface(
+                            onClick = { selectedProfileId = p.id },
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isSelected) accent else PureCardSurface,
+                            border = if (isSelected) null else BorderStroke(1.dp, HairlineBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = resolveProfileAvatarIcon(p.avatarEmoji),
+                                    contentDescription = null,
+                                    tint = if (isSelected) Color.White else accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = p.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) Color.White else TextPrimaryDark
+                                )
+                            }
                         }
                     }
                 }
-                item {
-                    OutlinedTextField(
-                        value = nameArabic,
-                        onValueChange = { nameArabic = it },
-                        label = { Text("اسم الدواء بالعربية *") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
+            }
+            item {
+                OutlinedTextField(
+                    value = nameArabic,
+                    onValueChange = { nameArabic = it },
+                    label = { Text("اسم الدواء بالعربية *") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = nameOriginal,
                         onValueChange = { nameOriginal = it },
-                        label = { Text("الاسم على العلبة (اختياري)") },
+                        label = { Text("الاسم على العلبة") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
                     )
-                }
-                item {
                     OutlinedTextField(
                         value = doseQuantity,
                         onValueChange = { doseQuantity = it },
                         label = { Text("الكمية لكل جرعة") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
                     )
                 }
+            }
+            item {
+                Text("الشكل الدوائي:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        MedicationForm.TABLET,
+                        MedicationForm.CAPSULE,
+                        MedicationForm.SYRUP,
+                        MedicationForm.DROPS,
+                        MedicationForm.INJECTION,
+                        MedicationForm.CREAM
+                    ).forEach { f ->
+                        FilterChip(
+                            selected = form == f,
+                            onClick = { form = f },
+                            label = { Text(f.arabicLabel) }
+                        )
+                    }
+                }
+            }
+            item {
+                Text("التوقيت مع الطعام:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MealRelation.entries.forEach { m ->
+                        FilterChip(
+                            selected = meal == m,
+                            onClick = { meal = m },
+                            label = { Text(m.arabicLabel) }
+                        )
+                    }
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("عند اللزوم فقط", style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = isAsNeeded, onCheckedChange = { isAsNeeded = it })
+                }
+            }
+            if (!isAsNeeded) {
                 item {
-                    Text("الشكل الدوائي:", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            MedicationForm.TABLET,
-                            MedicationForm.CAPSULE,
-                            MedicationForm.SYRUP,
-                            MedicationForm.DROPS,
-                            MedicationForm.INJECTION
-                        ).forEach { f ->
+                    Text("أوقات التنبيه:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        times.forEach { hhmm ->
                             FilterChip(
-                                selected = form == f,
-                                onClick = { form = f },
-                                label = { Text("${f.emoji} ${f.arabicLabel}") }
+                                selected = true,
+                                onClick = {
+                                    if (times.size > 1) times = times - hhmm
+                                },
+                                label = { Text("${ArabicFormatters.formatTimeCsvStringArabic(hhmm)} ×") }
                             )
                         }
+                        FilterChip(
+                            selected = false,
+                            onClick = { showAddTimePicker = true },
+                            label = { Text("+ وقت") }
+                        )
                     }
                 }
                 item {
-                    Text("التوقيت مع الطعام:", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MealRelation.entries.forEach { m ->
+                    Text("المدة:", style = MaterialTheme.typography.labelLarge, color = TextPrimaryDark)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(7, 14, 30, 0).forEach { d ->
                             FilterChip(
-                                selected = meal == m,
-                                onClick = { meal = m },
-                                label = { Text(m.arabicLabel) }
+                                selected = durationDays == d,
+                                onClick = { durationDays = d },
+                                label = { Text(ArabicFormatters.formatDurationArabic(d)) }
                             )
-                        }
-                    }
-                }
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("عند اللزوم فقط")
-                        Switch(checked = isAsNeeded, onCheckedChange = { isAsNeeded = it })
-                    }
-                }
-                if (!isAsNeeded) {
-                    item {
-                        Text("أوقات التنبيه:", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            times.forEach { hhmm ->
-                                FilterChip(
-                                    selected = true,
-                                    onClick = {
-                                        if (times.size > 1) times = times - hhmm
-                                    },
-                                    label = { Text("${ArabicFormatters.formatTimeCsvStringArabic(hhmm)} ×") }
-                                )
-                            }
-                            FilterChip(
-                                selected = false,
-                                onClick = { showAddTimePicker = true },
-                                label = { Text("+ وقت") }
-                            )
-                        }
-                    }
-                    item {
-                        Text("المدة:", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(7, 14, 30, 0).forEach { d ->
-                                FilterChip(
-                                    selected = durationDays == d,
-                                    onClick = { durationDays = d },
-                                    label = { Text(ArabicFormatters.formatDurationArabic(d)) }
-                                )
-                            }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(selectedProfileId, nameArabic, nameOriginal, doseQuantity, form, meal, isAsNeeded, times, durationDays)
-                },
-                enabled = nameArabic.isNotBlank()
-            ) {
-                Text("حفظ وتفعيل")
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = {
+                        onSave(selectedProfileId, nameArabic, nameOriginal, doseQuantity, form, meal, isAsNeeded, times, durationDays)
+                    },
+                    enabled = nameArabic.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("حفظ وتفعيل التنبيهات", fontWeight = FontWeight.Bold)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
         }
-    )
+    }
 
     if (showAddTimePicker) {
         ArabicTimePickerDialog(

@@ -10,8 +10,8 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -238,22 +242,41 @@ fun PrescriptionCameraScreen(
                 }
             )
 
-            // Framing guide overlay
+            // Luminous corner viewfinder brackets overlay
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 24.dp, vertical = 128.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(
-                            width = 2.dp,
-                            color = Color.White.copy(alpha = 0.72f),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val bracketLen = 34.dp.toPx()
+                    val strokePx = 4.dp.toPx()
+                    val bracketColor = Color(0xFFA7F3E5)
+
+                    // Subtle full perimeter hairline
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.28f),
+                        cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+
+                    // Top-left corner
+                    drawLine(bracketColor, Offset(0f, bracketLen), Offset(0f, 0f), strokePx, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(0f, 0f), Offset(bracketLen, 0f), strokePx, StrokeCap.Round)
+
+                    // Top-right corner
+                    drawLine(bracketColor, Offset(size.width - bracketLen, 0f), Offset(size.width, 0f), strokePx, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width, 0f), Offset(size.width, bracketLen), strokePx, StrokeCap.Round)
+
+                    // Bottom-left corner
+                    drawLine(bracketColor, Offset(0f, size.height - bracketLen), Offset(0f, size.height), strokePx, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(0f, size.height), Offset(bracketLen, size.height), strokePx, StrokeCap.Round)
+
+                    // Bottom-right corner
+                    drawLine(bracketColor, Offset(size.width - bracketLen, size.height), Offset(size.width, size.height), strokePx, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width, size.height - bracketLen), Offset(size.width, size.height), strokePx, StrokeCap.Round)
+                }
             }
 
             // Instruction hint pill above bottom controls
