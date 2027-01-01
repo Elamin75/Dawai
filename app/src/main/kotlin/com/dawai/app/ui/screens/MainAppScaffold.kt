@@ -1,5 +1,6 @@
 package com.dawai.app.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,7 @@ fun MainAppScaffold(
     uiState: DawaiUiState,
     needsNotificationPermission: Boolean,
     needsExactAlarmPermission: Boolean,
+    activeCameraTargetProfileId: Long?,
     onRequestNotificationPermission: () -> Unit,
     onRequestExactAlarmPermission: () -> Unit,
     onSelectProfileFilter: (Long?) -> Unit,
@@ -79,6 +81,9 @@ fun MainAppScaffold(
     onUndoDose: (TodayDoseItem) -> Unit,
     onLogAsNeeded: (MedicationEntity) -> Unit,
     onLaunchScanner: (targetProfileId: Long) -> Unit,
+    onCloseCamera: () -> Unit,
+    onCameraPhotoConfirmed: (Uri, Long) -> Unit,
+    onFallbackSystemCamera: (Long) -> Unit,
     onLaunchGalleryPicker: (targetProfileId: Long) -> Unit,
     onLaunchDemoScan: (targetProfileId: Long) -> Unit,
     onDismissScanFlow: () -> Unit,
@@ -111,6 +116,23 @@ fun MainAppScaffold(
             snackbarHostState.showSnackbar(msg)
             onClearBanner()
         }
+    }
+
+    // Full-screen in-app Arabic CameraX viewfinder (zero Google Play Services module dependency)
+    if (activeCameraTargetProfileId != null) {
+        PrescriptionCameraScreen(
+            onClose = onCloseCamera,
+            onPhotoConfirmed = { uri -> onCameraPhotoConfirmed(uri, activeCameraTargetProfileId) },
+            onPickFromGallery = {
+                onCloseCamera()
+                onLaunchGalleryPicker(activeCameraTargetProfileId)
+            },
+            onFallbackSystemCamera = {
+                onCloseCamera()
+                onFallbackSystemCamera(activeCameraTargetProfileId)
+            }
+        )
+        return
     }
 
     // Full-screen Review mode when a prescription has been analyzed

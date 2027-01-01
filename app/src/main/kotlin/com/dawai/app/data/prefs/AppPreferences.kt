@@ -27,6 +27,7 @@ data class UserSettings(
 
     companion object {
         const val GEMINI_MODEL_FAST = "gemini-helium"
+        const val GEMINI_MODEL_LITE = "gemini-3.5-flash-lite"
         const val GEMINI_MODEL_ACCURATE = "gemini-4-neon"
     }
 }

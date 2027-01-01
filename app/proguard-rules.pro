@@ -48,10 +48,8 @@
 -keep class * extends androidx.room.RoomDatabase
 -dontwarn androidx.room.paging.**
 
-# 5. Keep Google ML Kit Document Scanner & Play Services JNI bridges
--keep class com.google.mlkit.** { *; }
--keep class com.google.android.gms.common.** { *; }
--keep class com.google.android.gms.tasks.** { *; }
+# 5. Keep CameraX camera2 implementation & native bridges
+-keep class androidx.camera.camera2.** { *; }
 -keepclasseswithmembernames class * {
     native <methods>;
 }
@@ -65,7 +63,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
--dontwarn com.google.mlkit.**
--dontwarn com.google.android.gms.**
+-dontwarn androidx.camera.**
+-dontwarn com.google.common.util.concurrent.**
 -dontwarn java.awt.**
 -dontwarn javax.imageio.**

@@ -2,15 +2,13 @@
   "headlineAr": "ما الجديد في تحديث «دوائي»",
   "headlineEn": "What is New in Dawai",
   "ar": [
-    "قراءة الوصفات الطبية وملصقات الأدوية بالكاميرا (بالعربية والإنجليزية) وتحويلها تلقائياً إلى جدول جرعات ومواعيد عربية واضحة.",
-    "شاشة مراجعة آمنة تعرض قصاصة الخط الأصلي ومؤشر الثقة لكل دواء قبل تفعيل التنبيهات.",
-    "دعم متعدد الملفات لأفراد العائلة بألوان ومواعيد روتين يومي مخصصة لكل فرد على هاتف واحد.",
-    "تنبيهات دقيقة على شاشة القفل مع قراءة صوتية بالعربية وأزرار كبيرة لتأكيد التناول أو الغفوة."
+    "كاميرا مدمجة بالكامل بالعربية لتصوير الوصفات والعلب مع الفلاش وإطار التوجيه دون الاعتماد على تنزيلات خدمات Google Play.",
+    "تبديل تلقائي ذكي بين نماذج Gemini عند الضغط لضمان قراءة الوصفات السريعة والموثوقة على المفاتيح المجانية.",
+    "مراجعة آمنة بقصاصات الخط الأصلي ومؤشرات الثقة، وملفات متعددة للعائلة بألوان ومواعيد مخصصة، وتنبيهات شاشة القفل الصوتية."
   ],
   "en": [
-    "Camera prescription and medicine label scanning (Arabic and English) translated automatically into clear Arabic dosage schedules.",
-    "Human-in-the-loop verification cards showing cropped original handwriting snippets and confidence badges before scheduling alarms.",
-    "Single-phone multi-profile family hub with distinct colors and personalized meal and sleep routine anchors.",
-    "Exact lock-screen medication alarms with Arabic voice readout and large Taken, Snooze, and Skip controls."
+    "Built-in Arabic CameraX prescription scanner with framing guide, flash toggle, and instant preview with zero Play Store dynamic module dependency.",
+    "Automatic Gemini model fallback during demand spikes or free-tier limits for reliable prescription reading.",
+    "Human-in-the-loop review with cropped handwriting snippets, multi-profile family routine hub, and lock-screen Arabic voice alarms."
   ]
 }

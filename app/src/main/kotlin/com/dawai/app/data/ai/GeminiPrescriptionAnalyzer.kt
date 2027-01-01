@@ -18,6 +18,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
 class PrescriptionAnalysisException(message: String) : Exception(message)
@@ -123,33 +124,55 @@ class GeminiPrescriptionAnalyzer {
             )
         }
 
-        val payload = buildRequestPayload(base64Jpeg = base64Jpeg, model = model)
-        val request = Request.Builder()
-            .url(INTERACTIONS_ENDPOINT)
-            .addHeader("x-goog-api-key", cleanKey)
-            .addHeader("Content-Type", "application/json")
-            .post(payload.toString().toRequestBody(jsonMediaType))
-            .build()
+        val candidates = buildModelFallbackChain(model)
+        var lastError: PrescriptionAnalysisException? = null
 
-        val response = try {
-            client.newCall(request).execute()
-        } catch (e: IOException) {
-            throw PrescriptionAnalysisException("تعذر الاتصال بالإنترنت. يرجى التحقق من الشبكة ثم إعادة المحاولة.")
-        }
+        for ((index, candidateModel) in candidates.withIndex()) {
+            val hasNextFallback = index < candidates.lastIndex
+            val payload = buildRequestPayload(base64Jpeg = base64Jpeg, model = candidateModel)
+            val request = Request.Builder()
+                .url(INTERACTIONS_ENDPOINT)
+                .addHeader("x-goog-api-key", cleanKey)
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
 
-        response.use { res ->
-            val bodyString = res.body?.string().orEmpty()
-            if (!res.isSuccessful) {
-                val friendlyError = when (res.code) {
-                    400 -> "تعذر قبول الصورة أو الطلب من الخدمة (400). يرجى تجربة صورة أوضح."
-                    401, 403 -> "مفتاح Gemini API غير صالح أو لا يملك الصلاحية. يرجى مراجعته في الإعدادات."
-                    429 -> "تم تجاوز الحد المسموح مؤقتاً لمفتاح API. يرجى المحاولة بعد قليل."
-                    else -> "حدث خطأ مؤقت من خدمة التحليل (رمز ${res.code}). يرجى المحاولة لاحقاً."
-                }
-                throw PrescriptionAnalysisException(friendlyError)
+            val response = try {
+                client.newCall(request).execute()
+            } catch (e: SocketTimeoutException) {
+                lastError = PrescriptionAnalysisException("استغرق التحليل وقتاً أطول من المعتاد. يرجى المحاولة مرة أخرى.")
+                if (hasNextFallback) continue else throw lastError
+            } catch (e: IOException) {
+                throw PrescriptionAnalysisException("تعذر الاتصال بالإنترنت. يرجى التحقق من الشبكة ثم إعادة المحاولة.")
             }
-            GeminiResponseParser.extractPrescriptionFromInteractionResponse(bodyString)
+
+            val parsedOrNull = response.use { res ->
+                val bodyString = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val isRetryableWithFallback = (res.code == 503 || res.code == 429 || res.code == 500 || res.code == 504) && hasNextFallback
+                    if (isRetryableWithFallback) {
+                        lastError = PrescriptionAnalysisException(friendlyHttpError(res.code))
+                        return@use null
+                    }
+                    throw PrescriptionAnalysisException(friendlyHttpError(res.code))
+                }
+                GeminiResponseParser.extractPrescriptionFromInteractionResponse(bodyString)
+            }
+
+            if (parsedOrNull != null) {
+                return@withContext parsedOrNull
+            }
         }
+
+        throw lastError ?: PrescriptionAnalysisException("تعذر قراءة الوصفة حالياً. يرجى المحاولة بعد قليل.")
+    }
+
+    private fun friendlyHttpError(code: Int): String = when (code) {
+        400 -> "تعذر قبول الصورة أو الطلب من الخدمة (400). يرجى تجربة صورة أوضح."
+        401, 403 -> "مفتاح Gemini API غير صالح أو لا يملك الصلاحية. يرجى مراجعته في الإعدادات."
+        429 -> "تم تجاوز الحد المسموح مؤقتاً لمفتاح API. يرجى المحاولة بعد قليل."
+        503 -> "خدمة التحليل مشغولة مؤقتاً. يرجى المحاولة مرة أخرى بعد لحظات."
+        else -> "حدث خطأ مؤقت من خدمة التحليل (رمز $code). يرجى المحاولة لاحقاً."
     }
 
     internal fun buildRequestPayload(base64Jpeg: String, model: String): JsonObject {
@@ -305,6 +328,11 @@ class GeminiPrescriptionAnalyzer {
 
     companion object {
         private const val INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions"
+
+        internal fun buildModelFallbackChain(preferredModel: String): List<String> {
+            val primary = preferredModel.trim().ifBlank { "gemini-helium" }
+            return listOf(primary, "gemini-helium", "gemini-3.5-flash-lite").distinct()
+        }
 
         private const val SYSTEM_INSTRUCTION_AR = """
 أنت صيدلي سريري خبير في قراءة الوصفات الطبية (الروشتات) وملصقات علب الأدوية باللغتين العربية والإنجليزية.

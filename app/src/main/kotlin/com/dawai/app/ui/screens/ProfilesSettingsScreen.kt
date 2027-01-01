@@ -72,6 +72,7 @@ import com.dawai.app.ui.theme.ProfileColorPalette
 import com.dawai.app.ui.theme.ProfileEmojiChoices
 import com.dawai.app.ui.theme.SuccessGreen
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfilesSettingsScreen(
     uiState: DawaiUiState,
@@ -217,11 +218,19 @@ fun ProfilesSettingsScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     Text("دقة نموذج قراءة خط اليد:", style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         FilterChip(
                             selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_FAST,
                             onClick = { onSelectModel(UserSettings.GEMINI_MODEL_FAST) },
                             label = { Text("سريع وموصى به (Helium)") }
+                        )
+                        FilterChip(
+                            selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_LITE,
+                            onClick = { onSelectModel(UserSettings.GEMINI_MODEL_LITE) },
+                            label = { Text("سريع عالي التوفر (Flash-Lite)") }
                         )
                         FilterChip(
                             selected = uiState.settings.geminiModel == UserSettings.GEMINI_MODEL_ACCURATE,

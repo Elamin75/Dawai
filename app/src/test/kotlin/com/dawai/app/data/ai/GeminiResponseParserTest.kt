@@ -81,4 +81,20 @@ class GeminiResponseParserTest {
         assertTrue(GeminiResponseParser.clampCropBox(listOf(500, 100, 400, 900)).isEmpty())
         assertTrue(GeminiResponseParser.clampCropBox(listOf(10, 20)).isEmpty())
     }
+
+    @Test
+    fun buildsResilientModelFallbackChain() {
+        assertEquals(
+            listOf("gemini-helium", "gemini-3.5-flash-lite"),
+            GeminiPrescriptionAnalyzer.buildModelFallbackChain("gemini-helium")
+        )
+        assertEquals(
+            listOf("gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite"),
+            GeminiPrescriptionAnalyzer.buildModelFallbackChain("gemini-4-neon")
+        )
+        assertEquals(
+            listOf("gemini-3.5-flash-lite", "gemini-helium"),
+            GeminiPrescriptionAnalyzer.buildModelFallbackChain("gemini-3.5-flash-lite")
+        )
+    }
 }

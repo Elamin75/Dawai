@@ -128,8 +128,11 @@ dependencies {
   // Preferences DataStore
   implementation(libs.androidx.datastore.preferences)
 
-  // ML Kit Document Scanner
-  implementation(libs.mlkit.document.scanner)
+  // Bundled Jetpack CameraX (zero Google Play dynamic module dependency)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
 
   // Networking & Serialization
   implementation(libs.okhttp)

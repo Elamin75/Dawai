@@ -1,7 +1,6 @@
 package com.dawai.app
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -11,10 +10,13 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,9 +29,13 @@ import com.dawai.app.data.ai.ImagePreprocessor
 import com.dawai.app.ui.DawaiViewModel
 import com.dawai.app.ui.screens.MainAppScaffold
 import com.dawai.app.ui.theme.DawaiTheme
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+
+private enum class PendingCameraRequest {
+    NONE,
+    PRESCRIPTION_SCANNER,
+    SYSTEM_CAMERA,
+    PILL_BOX_PHOTO
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -39,7 +45,10 @@ class MainActivity : ComponentActivity() {
     private var pendingCameraUri: Uri? = null
     private var pendingPillItemLocalId: String? = null
     private var pendingPillPhotoUri: Uri? = null
+    private var pendingCameraRequest: PendingCameraRequest = PendingCameraRequest.NONE
 
+    private var activeCameraProfileId by mutableStateOf<Long?>(null)
+    private var showCameraPermissionDialog by mutableStateOf(false)
     private var needsNotificationPermission by mutableStateOf(false)
     private var needsExactAlarmPermission by mutableStateOf(false)
 
@@ -49,19 +58,26 @@ class MainActivity : ComponentActivity() {
         refreshPermissionFlags()
     }
 
-    private val documentScannerLauncher = registerForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-            val firstPageUri = scanResult?.pages?.firstOrNull()?.imageUri
-            if (firstPageUri != null) {
-                viewModel.analyzeImageUri(firstPageUri, pendingScanProfileId)
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingCameraRequest
+        pendingCameraRequest = PendingCameraRequest.NONE
+        if (granted) {
+            when (action) {
+                PendingCameraRequest.PRESCRIPTION_SCANNER -> activeCameraProfileId = pendingScanProfileId
+                PendingCameraRequest.SYSTEM_CAMERA -> launchSystemCameraInternal()
+                PendingCameraRequest.PILL_BOX_PHOTO -> {
+                    pendingPillItemLocalId?.let { launchPillBoxCaptureInternal(it) }
+                }
+                PendingCameraRequest.NONE -> Unit
             }
+        } else {
+            showCameraPermissionDialog = true
         }
     }
 
-    private val fallbackCameraLauncher = registerForActivityResult(
+    private val systemCameraLauncher = registerForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = pendingCameraUri
@@ -102,13 +118,20 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     needsNotificationPermission = needsNotificationPermission,
                     needsExactAlarmPermission = needsExactAlarmPermission,
+                    activeCameraTargetProfileId = activeCameraProfileId,
                     onRequestNotificationPermission = { requestNotificationsPermission() },
                     onRequestExactAlarmPermission = { openExactAlarmSettings() },
                     onSelectProfileFilter = viewModel::selectProfileFilter,
                     onDoseAction = viewModel::markDoseAction,
                     onUndoDose = viewModel::undoDoseLog,
                     onLogAsNeeded = viewModel::logAsNeededDose,
-                    onLaunchScanner = ::launchDocumentScannerWithFallback,
+                    onLaunchScanner = ::launchBundledPrescriptionCamera,
+                    onCloseCamera = { activeCameraProfileId = null },
+                    onCameraPhotoConfirmed = { uri, profileId ->
+                        activeCameraProfileId = null
+                        viewModel.analyzeImageUri(uri, profileId)
+                    },
+                    onFallbackSystemCamera = ::launchSystemCameraWithPermission,
                     onLaunchGalleryPicker = ::launchGalleryPicker,
                     onLaunchDemoScan = viewModel::launchDemoPrescriptionScan,
                     onDismissScanFlow = viewModel::dismissScanFlow,
@@ -116,7 +139,7 @@ class MainActivity : ComponentActivity() {
                     onChangeReviewDoctor = viewModel::updateReviewDoctorName,
                     onUpdateReviewItem = viewModel::updateReviewItem,
                     onAddBlankReviewItem = viewModel::addBlankReviewItem,
-                    onCapturePillPhoto = ::launchPillBoxCapture,
+                    onCapturePillPhoto = ::launchPillBoxCaptureWithPermission,
                     onConfirmSaveReview = viewModel::confirmAndSaveReviewedPrescription,
                     onToggleMedicationActive = viewModel::toggleMedicationActive,
                     onDeleteMedication = viewModel::deleteMedication,
@@ -130,6 +153,32 @@ class MainActivity : ComponentActivity() {
                     onTriggerTestAlarm = viewModel::triggerTestAlarm,
                     onClearBanner = viewModel::clearBanner
                 )
+
+                if (showCameraPermissionDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showCameraPermissionDialog = false },
+                        title = { Text("إذن الكاميرا مطلوب") },
+                        text = {
+                            Text("يرجى السماح لتطبيق دوائي باستخدام الكاميرا لتصوير الوصفات الطبية، أو يمكنك اختيار صورة الوصفة مباشرة من المعرض.")
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                showCameraPermissionDialog = false
+                                openAppSettings()
+                            }) {
+                                Text("فتح إعدادات التطبيق")
+                            }
+                        },
+                        dismissButton = {
+                            OutlinedButton(onClick = {
+                                showCameraPermissionDialog = false
+                                launchGalleryPicker(pendingScanProfileId)
+                            }) {
+                                Text("اختيار من المعرض")
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -151,6 +200,10 @@ class MainActivity : ComponentActivity() {
         needsExactAlarmPermission = !AlarmScheduler.canScheduleExactAlarms(this)
     }
 
+    private fun hasCameraPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+
     private fun requestNotificationsPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -166,33 +219,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun launchDocumentScannerWithFallback(targetProfileId: Long) {
-        pendingScanProfileId = targetProfileId
-        val options = GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(true)
-            .setPageLimit(1)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build()
-
-        val scanner = GmsDocumentScanning.getClient(options)
-        scanner.getStartScanIntent(this)
-            .addOnSuccessListener { intentSender ->
-                documentScannerLauncher.launch(
-                    IntentSenderRequest.Builder(intentSender).build()
-                )
-            }
-            .addOnFailureListener {
-                // Automatic fallback to standard Android Camera intent if ML Kit/Play Services isn't available
-                launchFallbackCamera()
-            }
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        runCatching { startActivity(intent) }
     }
 
-    private fun launchFallbackCamera() {
+    private fun launchBundledPrescriptionCamera(targetProfileId: Long) {
+        pendingScanProfileId = targetProfileId
+        if (hasCameraPermission()) {
+            activeCameraProfileId = targetProfileId
+        } else {
+            pendingCameraRequest = PendingCameraRequest.PRESCRIPTION_SCANNER
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchSystemCameraWithPermission(targetProfileId: Long) {
+        pendingScanProfileId = targetProfileId
+        if (hasCameraPermission()) {
+            launchSystemCameraInternal()
+        } else {
+            pendingCameraRequest = PendingCameraRequest.SYSTEM_CAMERA
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchSystemCameraInternal() {
         val file = ImagePreprocessor.createTempCaptureFile(this, "rx_cam")
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         pendingCameraUri = uri
-        runCatching { fallbackCameraLauncher.launch(uri) }
+        runCatching { systemCameraLauncher.launch(uri) }
             .onFailure { launchGalleryPicker(pendingScanProfileId) }
     }
 
@@ -203,7 +261,17 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun launchPillBoxCapture(localId: String) {
+    private fun launchPillBoxCaptureWithPermission(localId: String) {
+        pendingPillItemLocalId = localId
+        if (hasCameraPermission()) {
+            launchPillBoxCaptureInternal(localId)
+        } else {
+            pendingCameraRequest = PendingCameraRequest.PILL_BOX_PHOTO
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchPillBoxCaptureInternal(localId: String) {
         pendingPillItemLocalId = localId
         val file = ImagePreprocessor.createTempCaptureFile(this, "pill_cam")
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
