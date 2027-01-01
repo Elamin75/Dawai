@@ -27,8 +27,10 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -64,13 +66,20 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dawai.app.data.local.ProfileEntity
+import com.dawai.app.data.prefs.AppPreferences
 import com.dawai.app.data.prefs.UserSettings
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.components.ArabicTimePickerDialog
 import com.dawai.app.ui.theme.ArabicFormatters
+import com.dawai.app.ui.theme.DangerRed
+import com.dawai.app.ui.theme.DangerRedContainer
 import com.dawai.app.ui.theme.ProfileColorPalette
 import com.dawai.app.ui.theme.ProfileEmojiChoices
 import com.dawai.app.ui.theme.SuccessGreen
+import com.dawai.app.ui.theme.SuccessGreenContainer
+import com.dawai.app.ui.theme.WarningAmber
+import com.dawai.app.ui.theme.WarningAmberContainer
+import com.dawai.app.update.InAppUpdateState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,9 +90,13 @@ fun ProfilesSettingsScreen(
     onSaveProfile: (ProfileEntity) -> Unit,
     onDeleteProfile: (ProfileEntity) -> Unit,
     onSaveApiKey: (String) -> Unit,
+    onSaveAndTestApiKey: (String) -> Unit = {},
     onSelectModel: (String) -> Unit,
     onToggleVoiceAlert: (Boolean) -> Unit,
-    onTriggerTestAlarm: () -> Unit
+    onTriggerTestAlarm: () -> Unit,
+    onCheckForUpdates: () -> Unit = {},
+    onInstallReadyUpdate: () -> Unit = {},
+    onShowCurrentWhatsNew: () -> Unit = {}
 ) {
     var editingProfile by remember { mutableStateOf<ProfileEntity?>(null) }
     var apiKeyDraft by remember(uiState.settings.geminiApiKey) {
@@ -207,12 +220,75 @@ fun ProfilesSettingsScreen(
                         shape = RoundedCornerShape(14.dp)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = { onSaveApiKey(apiKeyDraft) },
+                    val hasUnsavedKeyChange = AppPreferences.sanitizeApiKey(apiKeyDraft) !=
+                        AppPreferences.sanitizeApiKey(uiState.settings.geminiApiKey)
+                    if (hasUnsavedKeyChange) {
+                        Surface(
+                            color = WarningAmberContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "لديك مفتاح غير محفوظ بعد — اضغط (حفظ واختبار الاتصال) بالأسفل.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = WarningAmber,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("حفظ المفتاح محلياً على الجهاز", fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { onSaveAndTestApiKey(apiKeyDraft) },
+                            enabled = !uiState.isTestingApiKey,
+                            modifier = Modifier.weight(1.4f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                text = if (uiState.isTestingApiKey) "جارٍ الاختبار..." else "حفظ واختبار الاتصال",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onSaveApiKey(apiKeyDraft) },
+                            enabled = !uiState.isTestingApiKey,
+                            modifier = Modifier.weight(0.9f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("حفظ فقط")
+                        }
+                    }
+
+                    uiState.apiTestStatusMessage?.let { statusMsg ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val bg = when (uiState.apiTestSuccess) {
+                            true -> SuccessGreenContainer
+                            false -> DangerRedContainer
+                            null -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        val fg = when (uiState.apiTestSuccess) {
+                            true -> SuccessGreen
+                            false -> DangerRed
+                            null -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            color = bg,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = statusMsg,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = fg,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -290,6 +366,93 @@ fun ProfilesSettingsScreen(
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("تجربة جرس التنبيه وشاشة القفل الآن", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // App Updates & Version Card
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("تحديثات التطبيق التلقائية", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "v${uiState.installedVersionName}",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = when (val st = uiState.updateState) {
+                            is InAppUpdateState.Checking -> "جارٍ البحث عن تحديثات جديدة..."
+                            is InAppUpdateState.Downloading -> "جارٍ تنزيل الإصدار v${st.metadata.versionName} (${st.progressPercent}%)..."
+                            is InAppUpdateState.ReadyToInstall -> "الإصدار v${st.metadata.versionName} جاهز للتثبيت الآن ✓"
+                            is InAppUpdateState.Available -> "يتوفر الإصدار الجديد v${st.metadata.versionName}"
+                            else -> "يتحقق التطبيق تلقائياً من التحديثات ويُنزّلها داخل التطبيق دون الحاجة لفتح المتصفح."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val isReady = uiState.updateState is InAppUpdateState.ReadyToInstall
+                    Button(
+                        onClick = if (isReady) onInstallReadyUpdate else onCheckForUpdates,
+                        enabled = uiState.updateState !is InAppUpdateState.Checking &&
+                            uiState.updateState !is InAppUpdateState.Downloading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isReady) SuccessGreen else MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isReady) "تثبيت التحديث الجديد الآن" else "التحقق من وجود تحديث الآن",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = onShowCurrentWhatsNew,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Rounded.NewReleases, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("ما الجديد في هذا الإصدار؟")
                     }
                 }
             }

@@ -56,7 +56,9 @@ import com.dawai.app.data.ai.MedicationForm
 import com.dawai.app.data.local.MedicationEntity
 import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.ui.DawaiUiState
+import com.dawai.app.ui.components.InAppUpdateBannerCard
 import com.dawai.app.ui.components.ProfileFilterBar
+import com.dawai.app.update.RemoteUpdateMetadata
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DangerRed
 import com.dawai.app.ui.theme.DangerRedContainer
@@ -79,7 +81,11 @@ fun TodayScreen(
     onUndoDose: (TodayDoseItem) -> Unit,
     onLogAsNeeded: (MedicationEntity) -> Unit,
     onScanClick: () -> Unit,
-    onTryDemoClick: () -> Unit
+    onTryDemoClick: () -> Unit,
+    onInstallUpdateNow: () -> Unit = {},
+    onDownloadOrRetryUpdate: (RemoteUpdateMetadata) -> Unit = {},
+    onShowUpdateNotes: (RemoteUpdateMetadata) -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {}
 ) {
     val totalCount = uiState.todayDoses.size
     val takenCount = uiState.todayDoses.count { it.state == DisplayDoseState.TAKEN }
@@ -138,6 +144,18 @@ fun TodayScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (!uiState.updateBannerDismissedForSession) {
+                item(key = "in_app_update_banner") {
+                    InAppUpdateBannerCard(
+                        updateState = uiState.updateState,
+                        onInstallNow = onInstallUpdateNow,
+                        onDownloadOrRetry = onDownloadOrRetryUpdate,
+                        onShowNotes = onShowUpdateNotes,
+                        onDismissForSession = onDismissUpdateBanner
+                    )
+                }
+            }
+
             if (needsNotificationPermission) {
                 item {
                     PermissionAlertCard(

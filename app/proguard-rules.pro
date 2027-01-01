@@ -42,6 +42,14 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep class com.dawai.app.data.ai.** { *; }
+-keep,includedescriptorclasses class com.dawai.app.update.**$$serializer { *; }
+-keepclassmembers class com.dawai.app.update.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.dawai.app.update.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep class com.dawai.app.update.** { *; }
 
 # 4. Keep Room database entities, DAOs, and generated implementations
 -keep class com.dawai.app.data.local.** { *; }
@@ -65,5 +73,6 @@
 -dontwarn org.openjsse.**
 -dontwarn androidx.camera.**
 -dontwarn com.google.common.util.concurrent.**
+-dontwarn com.google.android.play.core.**
 -dontwarn java.awt.**
 -dontwarn javax.imageio.**

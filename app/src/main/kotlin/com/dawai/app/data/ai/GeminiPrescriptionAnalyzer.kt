@@ -1,5 +1,6 @@
 package com.dawai.app.data.ai
 
+import com.dawai.app.data.prefs.AppPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -105,9 +106,13 @@ object GeminiResponseParser {
 class GeminiPrescriptionAnalyzer {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(75, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    private val fastFailoverClient = client.newBuilder()
+        .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -117,7 +122,7 @@ class GeminiPrescriptionAnalyzer {
         apiKey: String,
         model: String
     ): ExtractedPrescription = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
+        val cleanKey = AppPreferences.sanitizeApiKey(apiKey)
         if (cleanKey.isBlank()) {
             throw PrescriptionAnalysisException(
                 "لم يتم إدخال مفتاح Gemini API بعد. يمكنك إضافته من تبويب (العائلة والإعدادات) أو تجربة الوصفة التجريبية."
@@ -137,24 +142,30 @@ class GeminiPrescriptionAnalyzer {
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
 
+            val httpClient = if (hasNextFallback) fastFailoverClient else client
             val response = try {
-                client.newCall(request).execute()
+                httpClient.newCall(request).execute()
             } catch (e: SocketTimeoutException) {
                 lastError = PrescriptionAnalysisException("استغرق التحليل وقتاً أطول من المعتاد. يرجى المحاولة مرة أخرى.")
                 if (hasNextFallback) continue else throw lastError
             } catch (e: IOException) {
+                val msg = e.message.orEmpty()
+                if (hasNextFallback && msg.contains("Canceled", ignoreCase = true)) {
+                    lastError = PrescriptionAnalysisException("استغرق النموذج الأساسي وقتاً طويلاً وجارٍ التبديل لنموذج أسرع.")
+                    continue
+                }
                 throw PrescriptionAnalysisException("تعذر الاتصال بالإنترنت. يرجى التحقق من الشبكة ثم إعادة المحاولة.")
             }
 
             val parsedOrNull = response.use { res ->
                 val bodyString = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {
-                    val isRetryableWithFallback = (res.code == 503 || res.code == 429 || res.code == 500 || res.code == 504) && hasNextFallback
-                    if (isRetryableWithFallback) {
-                        lastError = PrescriptionAnalysisException(friendlyHttpError(res.code))
+                    val classified = classifyGoogleApiError(res.code, bodyString)
+                    if (classified.allowModelFallback && hasNextFallback) {
+                        lastError = PrescriptionAnalysisException(classified.messageArabic)
                         return@use null
                     }
-                    throw PrescriptionAnalysisException(friendlyHttpError(res.code))
+                    throw PrescriptionAnalysisException(classified.messageArabic)
                 }
                 GeminiResponseParser.extractPrescriptionFromInteractionResponse(bodyString)
             }
@@ -167,12 +178,57 @@ class GeminiPrescriptionAnalyzer {
         throw lastError ?: PrescriptionAnalysisException("تعذر قراءة الوصفة حالياً. يرجى المحاولة بعد قليل.")
     }
 
-    private fun friendlyHttpError(code: Int): String = when (code) {
-        400 -> "تعذر قبول الصورة أو الطلب من الخدمة (400). يرجى تجربة صورة أوضح."
-        401, 403 -> "مفتاح Gemini API غير صالح أو لا يملك الصلاحية. يرجى مراجعته في الإعدادات."
-        429 -> "تم تجاوز الحد المسموح مؤقتاً لمفتاح API. يرجى المحاولة بعد قليل."
-        503 -> "خدمة التحليل مشغولة مؤقتاً. يرجى المحاولة مرة أخرى بعد لحظات."
-        else -> "حدث خطأ مؤقت من خدمة التحليل (رمز $code). يرجى المحاولة لاحقاً."
+    suspend fun testConnection(
+        apiKey: String,
+        preferredModel: String
+    ): String = withContext(Dispatchers.IO) {
+        val cleanKey = AppPreferences.sanitizeApiKey(apiKey)
+        if (cleanKey.isBlank()) {
+            throw PrescriptionAnalysisException("يرجى لصق مفتاح Gemini API أولاً.")
+        }
+
+        val candidates = buildModelFallbackChain(preferredModel)
+        var lastError: PrescriptionAnalysisException? = null
+
+        for ((index, candidateModel) in candidates.withIndex()) {
+            val hasNextFallback = index < candidates.lastIndex
+            val payload = buildJsonObject {
+                put("model", candidateModel)
+                put("store", false)
+                put("input", "أجب بكلمة: جاهز")
+            }
+            val request = Request.Builder()
+                .url(INTERACTIONS_ENDPOINT)
+                .addHeader("x-goog-api-key", cleanKey)
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            val response = try {
+                fastFailoverClient.newCall(request).execute()
+            } catch (e: IOException) {
+                lastError = PrescriptionAnalysisException("تعذر الاتصال بخادم Gemini. تحقق من الإنترنت أو VPN.")
+                if (hasNextFallback) continue else throw lastError
+            }
+
+            val ok = response.use { res ->
+                val bodyString = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val classified = classifyGoogleApiError(res.code, bodyString)
+                    if (classified.allowModelFallback && hasNextFallback) {
+                        lastError = PrescriptionAnalysisException(classified.messageArabic)
+                        return@use false
+                    }
+                    throw PrescriptionAnalysisException(classified.messageArabic)
+                }
+                true
+            }
+            if (ok) {
+                return@withContext "الاتصال ناجح ✓ المفتاح يعمل وجاهز لقراءة الوصفات (النموذج: $candidateModel)"
+            }
+        }
+
+        throw lastError ?: PrescriptionAnalysisException("تعذر الاتصال بخدمة Gemini حالياً.")
     }
 
     internal fun buildRequestPayload(base64Jpeg: String, model: String): JsonObject {
@@ -326,12 +382,67 @@ class GeminiPrescriptionAnalyzer {
         })
     }
 
+    internal data class ClassifiedApiError(
+        val messageArabic: String,
+        val allowModelFallback: Boolean
+    )
+
     companion object {
         private const val INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions"
 
         internal fun buildModelFallbackChain(preferredModel: String): List<String> {
             val primary = preferredModel.trim().ifBlank { "gemini-helium" }
-            return listOf(primary, "gemini-helium", "gemini-3.5-flash-lite").distinct()
+            return listOf(primary, "gemini-3.5-flash-lite", "gemini-helium").distinct()
+        }
+
+        internal fun classifyGoogleApiError(httpCode: Int, rawBody: String): ClassifiedApiError {
+            val lower = rawBody.lowercase()
+            val detailMessage = extractServerMessage(rawBody)
+
+            if (lower.contains("user location is not supported") || lower.contains("failed_precondition")) {
+                return ClassifiedApiError(
+                    messageArabic = "خدمة Gemini غير متاحة مباشرة في منطقتك الجغرافية عبر شبكة الهاتف الحالية (الموقع الجغرافي غير مدعوم من Google). يرجى تشغيل VPN على الهاتف ثم إعادة المحاولة.",
+                    allowModelFallback = false
+                )
+            }
+
+            if (httpCode == 401 || httpCode == 403 ||
+                lower.contains("api key not valid") ||
+                lower.contains("api_key_invalid") ||
+                lower.contains("access_token_type_unsupported") ||
+                lower.contains("api_key_service_blocked") ||
+                lower.contains("unrestricted")
+            ) {
+                return ClassifiedApiError(
+                    messageArabic = "مفتاح Gemini API غير صالح أو غير مكتمل. تأكد من لصق المفتاح كاملاً في الإعدادات ثم اضغط (حفظ واختبار الاتصال).",
+                    allowModelFallback = false
+                )
+            }
+
+            if (httpCode == 429) {
+                return ClassifiedApiError(
+                    messageArabic = "تم تجاوز الحد المسموح لهذا النموذج على الباقة المجانية (429). اختر نموذج (Flash-Lite) من الإعدادات أو حاول بعد قليل.",
+                    allowModelFallback = true
+                )
+            }
+
+            if (httpCode == 503 || httpCode == 500 || httpCode == 504) {
+                return ClassifiedApiError(
+                    messageArabic = "خدمة التحليل مشغولة مؤقتاً (رمز $httpCode). يرجى المحاولة بعد لحظات.",
+                    allowModelFallback = true
+                )
+            }
+
+            val suffix = if (detailMessage.isNotBlank()) " — $detailMessage" else ""
+            return ClassifiedApiError(
+                messageArabic = "تعذر قبول الطلب من الخدمة (رمز $httpCode$suffix). يرجى التحقق من المفتاح أو تجربة صورة أوضح.",
+                allowModelFallback = httpCode == 400
+            )
+        }
+
+        private fun extractServerMessage(rawBody: String): String {
+            val match = Regex("\"message\"\\s*:\\s*\"([^\"]{1,160})\"").find(rawBody)
+            return match?.groupValues?.getOrNull(1)?.trim().orEmpty()
         }
 
         private const val SYSTEM_INSTRUCTION_AR = """

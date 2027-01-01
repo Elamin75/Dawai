@@ -25,6 +25,10 @@ import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.data.prefs.AppPreferences
 import com.dawai.app.data.prefs.UserSettings
 import com.dawai.app.ui.theme.ArabicFormatters
+import com.dawai.app.update.DawaiUpdateController
+import com.dawai.app.update.InAppUpdateState
+import com.dawai.app.update.RemoteUpdateMetadata
+import com.dawai.app.update.UpdateMetadataParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -62,7 +66,14 @@ data class DawaiUiState(
     val prescriptions: List<PrescriptionEntity> = emptyList(),
     val settings: UserSettings = UserSettings(),
     val scanState: ScanFlowState = ScanFlowState.Idle,
-    val bannerMessage: String? = null
+    val bannerMessage: String? = null,
+    val updateState: InAppUpdateState = InAppUpdateState.UpToDate,
+    val updateBannerDismissedForSession: Boolean = false,
+    val installedVersionName: String = "1.0",
+    val postUpdateWhatsNew: Pair<String, List<String>>? = null,
+    val isTestingApiKey: Boolean = false,
+    val apiTestSuccess: Boolean? = null,
+    val apiTestStatusMessage: String? = null
 )
 
 class DawaiViewModel(application: Application) : AndroidViewModel(application) {
@@ -71,11 +82,20 @@ class DawaiViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = db.dawaiDao()
     private val prefs = AppPreferences(application)
     private val analyzer = GeminiPrescriptionAnalyzer()
+    val updateController = DawaiUpdateController()
 
     private val todayEpochDay = LocalDate.now().toEpochDay()
     private val _selectedProfileId = MutableStateFlow<Long?>(null)
     private val _scanState = MutableStateFlow<ScanFlowState>(ScanFlowState.Idle)
     private val _bannerMessage = MutableStateFlow<String?>(null)
+    private val _updateState = MutableStateFlow<InAppUpdateState>(InAppUpdateState.UpToDate)
+    private val _updateBannerDismissed = MutableStateFlow(false)
+    private val _postUpdateWhatsNew = MutableStateFlow<Pair<String, List<String>>?>(null)
+    private val _apiTestState = MutableStateFlow(Triple<Boolean, Boolean?, String?>(false, null, null))
+
+    private var lastAutoUpdateCheckMs = 0L
+    private val installedVersionCode = updateController.getInstalledVersionCode(application)
+    private val installedVersionName = updateController.getInstalledVersionName(application)
 
     private val baseDataFlow = combine(
         dao.observeProfiles(),
@@ -87,13 +107,24 @@ class DawaiViewModel(application: Application) : AndroidViewModel(application) {
         Quint(profiles, meds, prescriptions, logs, settings)
     }
 
+    private val updateUiFlow = combine(
+        _updateState,
+        _updateBannerDismissed,
+        _postUpdateWhatsNew,
+        _apiTestState
+    ) { state, dismissed, whatsNew, apiTest ->
+        Quad(state, dismissed, whatsNew, apiTest)
+    }
+
     val uiState: StateFlow<DawaiUiState> = combine(
         baseDataFlow,
         _selectedProfileId,
         _scanState,
-        _bannerMessage
-    ) { data, selectedProfileId, scanState, banner ->
+        _bannerMessage,
+        updateUiFlow
+    ) { data, selectedProfileId, scanState, banner, updateQuad ->
         val (profiles, meds, prescriptions, logs, settings) = data
+        val (updateState, dismissed, whatsNew, apiTest) = updateQuad
         val profilesById = profiles.associateBy { it.id }
         val effectiveProfileFilter = selectedProfileId?.takeIf { profilesById.containsKey(it) }
 
@@ -126,19 +157,136 @@ class DawaiViewModel(application: Application) : AndroidViewModel(application) {
             prescriptions = filteredPrescriptions,
             settings = settings,
             scanState = scanState,
-            bannerMessage = banner
+            bannerMessage = banner,
+            updateState = updateState,
+            updateBannerDismissedForSession = dismissed,
+            installedVersionName = installedVersionName,
+            postUpdateWhatsNew = whatsNew,
+            isTestingApiKey = apiTest.first,
+            apiTestSuccess = apiTest.second,
+            apiTestStatusMessage = apiTest.third
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DawaiUiState()
+        initialValue = DawaiUiState(installedVersionName = installedVersionName)
     )
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             db.ensureDefaultProfile()
             AlarmScheduler.rescheduleAllActiveMedications(getApplication())
+            checkPostUpgradeWhatsNew()
         }
+    }
+
+    private suspend fun checkPostUpgradeWhatsNew() {
+        val snap = prefs.getSettingsSnapshot()
+        if (snap.lastSeenVersionCode == 0) {
+            prefs.saveLastSeenVersionCode(installedVersionCode)
+        } else if (installedVersionCode > snap.lastSeenVersionCode) {
+            _postUpdateWhatsNew.value = UpdateMetadataParser.parseBundledReleaseNotes(getApplication())
+            prefs.saveLastSeenVersionCode(installedVersionCode)
+        }
+    }
+
+    fun dismissPostUpdateWhatsNew() {
+        _postUpdateWhatsNew.value = null
+    }
+
+    fun checkForDirectUpdates(manual: Boolean = false) {
+        if (updateController.isGooglePlayInstall(getApplication())) return
+        val now = System.currentTimeMillis()
+        if (!manual && now - lastAutoUpdateCheckMs < 15 * 60_000L && _updateState.value !is InAppUpdateState.UpToDate) {
+            return
+        }
+        if (_updateState.value is InAppUpdateState.Downloading || _updateState.value is InAppUpdateState.Checking) {
+            return
+        }
+        lastAutoUpdateCheckMs = now
+        if (manual) {
+            _updateBannerDismissed.value = false
+        }
+
+        viewModelScope.launch {
+            if (manual) {
+                _updateState.value = InAppUpdateState.Checking
+            }
+            val remote = updateController.fetchLatestReleaseMetadata()
+            if (remote == null) {
+                if (manual) {
+                    _updateState.value = InAppUpdateState.UpToDate
+                    _bannerMessage.value = "تعذر التحقق من التحديثات حالياً. تحقق من اتصال الإنترنت."
+                }
+                return@launch
+            }
+
+            if (remote.versionCode <= installedVersionCode) {
+                _updateState.value = InAppUpdateState.UpToDate
+                if (manual) {
+                    _bannerMessage.value = "أنت تستخدم أحدث إصدار من دوائي (v$installedVersionName) ✓"
+                }
+                return@launch
+            }
+
+            val cached = withContext(Dispatchers.IO) {
+                updateController.findCachedValidApk(getApplication(), remote.versionCode)
+            }
+            if (cached != null) {
+                _updateBannerDismissed.value = false
+                _updateState.value = InAppUpdateState.ReadyToInstall(
+                    metadata = remote,
+                    apkFilePath = cached.absolutePath,
+                    isPlayUpdate = false
+                )
+                return@launch
+            }
+
+            // Automatically pre-download the lightweight ~2.7 MB update APK in the background
+            downloadDirectUpdate(remote)
+        }
+    }
+
+    fun downloadDirectUpdate(metadata: RemoteUpdateMetadata) {
+        if (_updateState.value is InAppUpdateState.Downloading) return
+        _updateBannerDismissed.value = false
+        viewModelScope.launch {
+            _updateState.value = InAppUpdateState.Downloading(metadata, 0)
+            try {
+                val apkFile = updateController.downloadApk(
+                    context = getApplication(),
+                    metadata = metadata,
+                    onProgress = { pct ->
+                        _updateState.value = InAppUpdateState.Downloading(metadata, pct)
+                    }
+                )
+                _updateState.value = InAppUpdateState.ReadyToInstall(
+                    metadata = metadata,
+                    apkFilePath = apkFile.absolutePath,
+                    isPlayUpdate = false
+                )
+            } catch (e: Exception) {
+                _updateState.value = InAppUpdateState.Error(
+                    messageArabic = e.message ?: "تعذر تنزيل التحديث تلقائياً. اضغط لإعادة المحاولة.",
+                    retryMetadata = metadata
+                )
+            }
+        }
+    }
+
+    fun setPlayStoreUpdateState(state: InAppUpdateState) {
+        _updateState.value = state
+        if (state is InAppUpdateState.ReadyToInstall || state is InAppUpdateState.Available) {
+            _updateBannerDismissed.value = false
+        }
+    }
+
+    fun dismissUpdateBannerForSession() {
+        _updateBannerDismissed.value = true
+    }
+
+    fun showBannerMessage(msg: String) {
+        _bannerMessage.value = msg
     }
 
     fun selectProfileFilter(profileId: Long?) {
@@ -529,11 +677,36 @@ class DawaiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveGeminiApiKey(key: String) {
         viewModelScope.launch {
-            prefs.saveGeminiApiKey(key)
-            _bannerMessage.value = if (key.isBlank()) {
+            val cleaned = AppPreferences.sanitizeApiKey(key)
+            prefs.saveGeminiApiKey(cleaned)
+            _apiTestState.value = Triple(false, null, null)
+            _bannerMessage.value = if (cleaned.isBlank()) {
                 "تم مسح مفتاح API"
             } else {
                 "تم حفظ مفتاح Gemini API بنجاح ✓"
+            }
+        }
+    }
+
+    fun saveAndTestGeminiApiKey(key: String) {
+        viewModelScope.launch {
+            val cleaned = AppPreferences.sanitizeApiKey(key)
+            prefs.saveGeminiApiKey(cleaned)
+            if (cleaned.isBlank()) {
+                _apiTestState.value = Triple(false, false, "يرجى لصق مفتاح Gemini API أولاً.")
+                return@launch
+            }
+            _apiTestState.value = Triple(true, null, "جارٍ اختبار الاتصال بخدمة Gemini...")
+            try {
+                val model = prefs.getSettingsSnapshot().geminiModel
+                val successMsg = analyzer.testConnection(cleaned, model)
+                _apiTestState.value = Triple(false, true, successMsg)
+            } catch (e: Exception) {
+                _apiTestState.value = Triple(
+                    false,
+                    false,
+                    e.message ?: "تعذر الاتصال بخدمة Gemini."
+                )
             }
         }
     }
@@ -566,4 +739,11 @@ private data class Quint<A, B, C, D, E>(
     val c: C,
     val d: D,
     val e: E
+)
+
+private data class Quad<A, B, C, D>(
+    val a: A,
+    val b: B,
+    val c: C,
+    val d: D
 )

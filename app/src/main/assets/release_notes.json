@@ -2,13 +2,13 @@
   "headlineAr": "ما الجديد في تحديث «دوائي»",
   "headlineEn": "What is New in Dawai",
   "ar": [
-    "كاميرا مدمجة بالكامل بالعربية لتصوير الوصفات والعلب مع الفلاش وإطار التوجيه دون الاعتماد على تنزيلات خدمات Google Play.",
-    "تبديل تلقائي ذكي بين نماذج Gemini عند الضغط لضمان قراءة الوصفات السريعة والموثوقة على المفاتيح المجانية.",
-    "مراجعة آمنة بقصاصات الخط الأصلي ومؤشرات الثقة، وملفات متعددة للعائلة بألوان ومواعيد مخصصة، وتنبيهات شاشة القفل الصوتية."
+    "تحديثات تلقائية داخل التطبيق: يفحص التطبيق وجود إصدار جديد ويُنزّله تلقائياً لتثبيته بضغطة واحدة دون فتح GitHub.",
+    "زر (حفظ واختبار الاتصال) لمفتاح Gemini مع تنظيف الرموز الخفية وتوضيح سبب أي خطأ (مثل الحاجة لـ VPN) وتبديل سريع تلقائي لنموذج Flash-Lite.",
+    "كاميرا عربية مدمجة لتصوير الوصفات والعلب مع الفلاش دون الاعتماد على تنزيلات Google Play."
   ],
   "en": [
-    "Built-in Arabic CameraX prescription scanner with framing guide, flash toggle, and instant preview with zero Play Store dynamic module dependency.",
-    "Automatic Gemini model fallback during demand spikes or free-tier limits for reliable prescription reading.",
-    "Human-in-the-loop review with cropped handwriting snippets, multi-profile family routine hub, and lock-screen Arabic voice alarms."
+    "Automatic in-app updates: checks, downloads, and installs new releases inside Dawai with one tap without opening GitHub.",
+    "One-tap Gemini API key save-and-test button with invisible RTL character cleanup, clear geo/VPN error diagnostics, and fast Flash-Lite failover.",
+    "Built-in Arabic CameraX prescription scanner with flash and zero Play Store dynamic module dependency."
   ]
 }

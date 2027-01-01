@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -29,6 +30,18 @@ import com.dawai.app.data.ai.ImagePreprocessor
 import com.dawai.app.ui.DawaiViewModel
 import com.dawai.app.ui.screens.MainAppScaffold
 import com.dawai.app.ui.theme.DawaiTheme
+import com.dawai.app.update.InAppUpdateState
+import com.dawai.app.update.RemoteUpdateMetadata
+import com.dawai.app.update.UpdateMetadataParser
+import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManager
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
+import com.google.android.play.core.install.model.UpdateAvailability
+import java.io.File
 
 private enum class PendingCameraRequest {
     NONE,
@@ -46,9 +59,15 @@ class MainActivity : ComponentActivity() {
     private var pendingPillItemLocalId: String? = null
     private var pendingPillPhotoUri: Uri? = null
     private var pendingCameraRequest: PendingCameraRequest = PendingCameraRequest.NONE
+    private var pendingApkToInstallAfterPermission: File? = null
+
+    private var playUpdateManager: AppUpdateManager? = null
+    private var cachedPlayUpdateInfo: AppUpdateInfo? = null
+    private var playInstallStateListener: InstallStateUpdatedListener? = null
 
     private var activeCameraProfileId by mutableStateOf<Long?>(null)
     private var showCameraPermissionDialog by mutableStateOf(false)
+    private var showInstallPermissionDialog by mutableStateOf(false)
     private var needsNotificationPermission by mutableStateOf(false)
     private var needsExactAlarmPermission by mutableStateOf(false)
 
@@ -56,6 +75,22 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) {
         refreshPermissionFlags()
+    }
+
+    private val playUpdateFlowLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) {
+        // InstallStateUpdatedListener handles Play Store download/install progress
+    }
+
+    private val unknownSourcesPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val pendingFile = pendingApkToInstallAfterPermission
+        if (pendingFile != null && viewModel.updateController.canRequestPackageInstalls(this)) {
+            pendingApkToInstallAfterPermission = null
+            launchApkInstallerNow(pendingFile)
+        }
     }
 
     private val cameraPermissionLauncher = registerForActivityResult(
@@ -109,10 +144,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         AlarmReceiver.ensureAlarmNotificationChannel(this)
         refreshPermissionFlags()
+        setupGooglePlayUpdaterIfApplicable()
 
         setContent {
             DawaiTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                val bundledNotes = remember { UpdateMetadataParser.parseBundledReleaseNotes(this@MainActivity) }
 
                 MainAppScaffold(
                     uiState = uiState,
@@ -148,9 +185,22 @@ class MainActivity : ComponentActivity() {
                     onSaveProfile = viewModel::saveProfile,
                     onDeleteProfile = viewModel::deleteProfile,
                     onSaveApiKey = viewModel::saveGeminiApiKey,
+                    onSaveAndTestApiKey = viewModel::saveAndTestGeminiApiKey,
                     onSelectModel = viewModel::saveGeminiModel,
                     onToggleVoiceAlert = viewModel::setVoiceAlertEnabled,
                     onTriggerTestAlarm = viewModel::triggerTestAlarm,
+                    onCheckForUpdates = { triggerUpdateCheck(manual = true) },
+                    onInstallUpdateNow = ::installReadyUpdate,
+                    onDownloadOrRetryUpdate = { meta ->
+                        if (viewModel.updateController.isGooglePlayInstall(this@MainActivity)) {
+                            startPlayUpdateFlowIfAvailable()
+                        } else {
+                            viewModel.downloadDirectUpdate(meta)
+                        }
+                    },
+                    onDismissUpdateBanner = viewModel::dismissUpdateBannerForSession,
+                    onDismissPostUpdateWhatsNew = viewModel::dismissPostUpdateWhatsNew,
+                    currentBundledNotes = bundledNotes,
                     onClearBanner = viewModel::clearBanner
                 )
 
@@ -179,6 +229,29 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+
+                if (showInstallPermissionDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showInstallPermissionDialog = false },
+                        title = { Text("السماح بالتحديث المباشر مرة واحدة") },
+                        text = {
+                            Text("لتثبيت التحديثات تلقائياً من داخل التطبيق، يرجى تفعيل خيار «السماح من هذا المصدر» لتطبيق دوائي، وسيبدأ التثبيت فوراً بعد العودة.")
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                showInstallPermissionDialog = false
+                                openUnknownSourcesSettings()
+                            }) {
+                                Text("تفعيل السماح الآن")
+                            }
+                        },
+                        dismissButton = {
+                            OutlinedButton(onClick = { showInstallPermissionDialog = false }) {
+                                Text("إلغاء")
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -186,6 +259,150 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissionFlags()
+        triggerUpdateCheck(manual = false)
+
+        // If user just returned from granting "Allow from this source", launch APK update immediately
+        val pendingFile = pendingApkToInstallAfterPermission
+        if (pendingFile != null && viewModel.updateController.canRequestPackageInstalls(this)) {
+            pendingApkToInstallAfterPermission = null
+            launchApkInstallerNow(pendingFile)
+        }
+    }
+
+    override fun onDestroy() {
+        playInstallStateListener?.let { listener ->
+            runCatching { playUpdateManager?.unregisterListener(listener) }
+        }
+        super.onDestroy()
+    }
+
+    private fun setupGooglePlayUpdaterIfApplicable() {
+        if (!viewModel.updateController.isGooglePlayInstall(this)) return
+        val mgr = runCatching { AppUpdateManagerFactory.create(applicationContext) }.getOrNull() ?: return
+        playUpdateManager = mgr
+        val listener = InstallStateUpdatedListener { state ->
+            val vc = cachedPlayUpdateInfo?.availableVersionCode() ?: 0
+            val meta = RemoteUpdateMetadata(
+                versionCode = vc,
+                versionName = if (vc > 0) "1.$vc" else "جديد",
+                apkUrl = ""
+            )
+            when (state.installStatus()) {
+                InstallStatus.DOWNLOADING, InstallStatus.PENDING -> {
+                    val total = state.totalBytesToDownload()
+                    val done = state.bytesDownloaded()
+                    val pct = if (total > 0) ((done * 100L) / total).toInt().coerceIn(0, 99) else 0
+                    viewModel.setPlayStoreUpdateState(InAppUpdateState.Downloading(meta, pct))
+                }
+                InstallStatus.DOWNLOADED -> {
+                    viewModel.setPlayStoreUpdateState(
+                        InAppUpdateState.ReadyToInstall(meta, apkFilePath = null, isPlayUpdate = true)
+                    )
+                }
+                InstallStatus.INSTALLED -> {
+                    viewModel.setPlayStoreUpdateState(InAppUpdateState.UpToDate)
+                }
+                else -> Unit
+            }
+        }
+        playInstallStateListener = listener
+        runCatching { mgr.registerListener(listener) }
+    }
+
+    private fun triggerUpdateCheck(manual: Boolean) {
+        if (viewModel.updateController.isGooglePlayInstall(this)) {
+            checkGooglePlayUpdates(manual)
+        } else {
+            viewModel.checkForDirectUpdates(manual = manual)
+        }
+    }
+
+    private fun checkGooglePlayUpdates(manual: Boolean) {
+        val mgr = playUpdateManager ?: return
+        mgr.appUpdateInfo.addOnSuccessListener { info ->
+            cachedPlayUpdateInfo = info
+            val avail = info.updateAvailability()
+            if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                val meta = RemoteUpdateMetadata(
+                    versionCode = info.availableVersionCode(),
+                    versionName = "1.${info.availableVersionCode()}",
+                    apkUrl = ""
+                )
+                viewModel.setPlayStoreUpdateState(
+                    InAppUpdateState.ReadyToInstall(meta, apkFilePath = null, isPlayUpdate = true)
+                )
+            } else if (avail == UpdateAvailability.UPDATE_AVAILABLE ||
+                avail == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+            ) {
+                val meta = RemoteUpdateMetadata(
+                    versionCode = info.availableVersionCode(),
+                    versionName = "1.${info.availableVersionCode()}",
+                    apkUrl = ""
+                )
+                viewModel.setPlayStoreUpdateState(InAppUpdateState.Available(meta))
+                if (manual || info.updatePriority() >= 4) {
+                    startPlayUpdateFlowIfAvailable()
+                }
+            } else if (manual) {
+                viewModel.showBannerMessage("أنت تستخدم أحدث إصدار متاح على Google Play ✓")
+            }
+        }
+    }
+
+    private fun startPlayUpdateFlowIfAvailable() {
+        val mgr = playUpdateManager ?: return
+        val info = cachedPlayUpdateInfo ?: return
+        val type = if (info.updatePriority() >= 4 && info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) {
+            AppUpdateType.IMMEDIATE
+        } else if (info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)) {
+            AppUpdateType.FLEXIBLE
+        } else {
+            AppUpdateType.IMMEDIATE
+        }
+        runCatching {
+            mgr.startUpdateFlowForResult(
+                info,
+                playUpdateFlowLauncher,
+                AppUpdateOptions.newBuilder(type).build()
+            )
+        }
+    }
+
+    private fun installReadyUpdate() {
+        val state = viewModel.uiState.value.updateState as? InAppUpdateState.ReadyToInstall ?: return
+        if (state.isPlayUpdate) {
+            runCatching { playUpdateManager?.completeUpdate() }
+            return
+        }
+        val apkPath = state.apkFilePath ?: return
+        val apkFile = File(apkPath)
+        if (!apkFile.exists()) {
+            viewModel.downloadDirectUpdate(state.metadata)
+            return
+        }
+
+        if (viewModel.updateController.canRequestPackageInstalls(this)) {
+            launchApkInstallerNow(apkFile)
+        } else {
+            pendingApkToInstallAfterPermission = apkFile
+            showInstallPermissionDialog = true
+        }
+    }
+
+    private fun launchApkInstallerNow(apkFile: File) {
+        runCatching {
+            val intent = viewModel.updateController.buildInstallApkIntent(this, apkFile)
+            startActivity(intent)
+        }.onFailure {
+            viewModel.showBannerMessage("تعذر فتح مثبّت التحديث تلقائياً. يرجى المحاولة مجدداً.")
+        }
+    }
+
+    private fun openUnknownSourcesSettings() {
+        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        runCatching { unknownSourcesPermissionLauncher.launch(intent) }
     }
 
     private fun refreshPermissionFlags() {

@@ -66,6 +66,9 @@ import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.alarm.TodayDoseItem
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.ScanFlowState
+import com.dawai.app.ui.components.ReleaseNotesDialogArabic
+import com.dawai.app.update.InAppUpdateState
+import com.dawai.app.update.RemoteUpdateMetadata
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,14 +103,23 @@ fun MainAppScaffold(
     onSaveProfile: (ProfileEntity) -> Unit,
     onDeleteProfile: (ProfileEntity) -> Unit,
     onSaveApiKey: (String) -> Unit,
+    onSaveAndTestApiKey: (String) -> Unit,
     onSelectModel: (String) -> Unit,
     onToggleVoiceAlert: (Boolean) -> Unit,
     onTriggerTestAlarm: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onInstallUpdateNow: () -> Unit,
+    onDownloadOrRetryUpdate: (RemoteUpdateMetadata) -> Unit,
+    onDismissUpdateBanner: () -> Unit,
+    onDismissPostUpdateWhatsNew: () -> Unit,
+    currentBundledNotes: Pair<String, List<String>>,
     onClearBanner: () -> Unit
 ) {
     var activeTab by remember { mutableIntStateOf(0) } // 0 = اليوم, 1 = الخزانة, 2 = العائلة والإعدادات
     var showScanSheet by remember { mutableStateOf(false) }
     var openAddProfileDialog by remember { mutableStateOf(false) }
+    var previewingIncomingNotes by remember { mutableStateOf<RemoteUpdateMetadata?>(null) }
+    var showCurrentWhatsNewDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.bannerMessage) {
@@ -211,7 +223,11 @@ fun MainAppScaffold(
                     onTryDemoClick = {
                         val defaultTarget = uiState.selectedProfileId ?: uiState.profiles.firstOrNull()?.id ?: 1L
                         onLaunchDemoScan(defaultTarget)
-                    }
+                    },
+                    onInstallUpdateNow = onInstallUpdateNow,
+                    onDownloadOrRetryUpdate = onDownloadOrRetryUpdate,
+                    onShowUpdateNotes = { meta -> previewingIncomingNotes = meta },
+                    onDismissUpdateBanner = onDismissUpdateBanner
                 )
 
                 1 -> CabinetScreen(
@@ -234,9 +250,13 @@ fun MainAppScaffold(
                     onSaveProfile = onSaveProfile,
                     onDeleteProfile = onDeleteProfile,
                     onSaveApiKey = onSaveApiKey,
+                    onSaveAndTestApiKey = onSaveAndTestApiKey,
                     onSelectModel = onSelectModel,
                     onToggleVoiceAlert = onToggleVoiceAlert,
-                    onTriggerTestAlarm = onTriggerTestAlarm
+                    onTriggerTestAlarm = onTriggerTestAlarm,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onInstallReadyUpdate = onInstallUpdateNow,
+                    onShowCurrentWhatsNew = { showCurrentWhatsNewDialog = true }
                 )
             }
 
@@ -377,5 +397,40 @@ fun MainAppScaffold(
                 Spacer(modifier = Modifier.height(18.dp))
             }
         }
+    }
+
+    // Incoming update release-notes preview dialog
+    previewingIncomingNotes?.let { meta ->
+        val isReady = uiState.updateState is InAppUpdateState.ReadyToInstall
+        ReleaseNotesDialogArabic(
+            title = meta.headlineAr,
+            versionLabel = "v${meta.versionName}",
+            bullets = meta.releaseNotesAr.ifEmpty { listOf("تحسينات عامة وإصلاحات للأداء.") },
+            primaryButtonLabel = if (isReady) "تثبيت الآن" else "تنزيل وتثبيت",
+            onPrimaryAction = {
+                previewingIncomingNotes = null
+                if (isReady) onInstallUpdateNow() else onDownloadOrRetryUpdate(meta)
+            },
+            onDismiss = { previewingIncomingNotes = null }
+        )
+    }
+
+    // Post-upgrade automatic "What's New" dialog or manual "What's New" from Settings
+    val whatsNewToShow = uiState.postUpdateWhatsNew ?: if (showCurrentWhatsNewDialog) currentBundledNotes else null
+    whatsNewToShow?.let { (headline, bullets) ->
+        ReleaseNotesDialogArabic(
+            title = headline,
+            versionLabel = "v${uiState.installedVersionName}",
+            bullets = bullets,
+            primaryButtonLabel = "حسناً",
+            onPrimaryAction = {
+                showCurrentWhatsNewDialog = false
+                onDismissPostUpdateWhatsNew()
+            },
+            onDismiss = {
+                showCurrentWhatsNewDialog = false
+                onDismissPostUpdateWhatsNew()
+            }
+        )
     }
 }

@@ -97,7 +97,7 @@ jobs:
           awk -F' -> ' '/^[a-zA-Z0-9_.$]+ -> [a-zA-Z0-9_.$]+:$/ { total++; sub(/:$/, "", $2); if ($1 != $2) obf++ } END { printf "R8 Class Obfuscation: %d / %d classes (%.1f%%)\n", obf, total, (total>0 ? obf*100.0/total : 0) }' app/build/outputs/mapping/release/mapping.txt
         fi
 
-    - name: Stage APK, AAB & R8 Mapping Assets
+    - name: Stage APK, AAB, R8 Mapping & In-App Update Metadata (version.json)
       if: ${{ github.event_name != 'pull_request' }}
       run: |
         cp app/build/outputs/apk/release/app-release.apk Dawai.apk
@@ -107,7 +107,34 @@ jobs:
         else
           touch mapping.txt
         fi
-        ls -lh Dawai.apk Dawai.aab mapping.txt
+        RUN_NUM="${{ github.run_number }}" node --input-type=module - <<'EOF'
+        import fs from "node:fs";
+        const runNum = Number(process.env.RUN_NUM || 1);
+        let rn = { headlineAr: "ما الجديد في تحديث «دوائي»", ar: [], en: [] };
+        try {
+          const parsed = JSON.parse(fs.readFileSync("app/src/main/assets/release_notes.json", "utf8"));
+          if (parsed && typeof parsed === "object") {
+            rn = {
+              headlineAr: String(parsed.headlineAr || "ما الجديد في تحديث «دوائي»"),
+              ar: Array.isArray(parsed.ar) ? parsed.ar.map((s) => String(s || "").trim()).filter(Boolean) : [],
+              en: Array.isArray(parsed.en) ? parsed.en.map((s) => String(s || "").trim()).filter(Boolean) : []
+            };
+          }
+        } catch (err) {
+          console.warn("release_notes.json read skipped:", err.message);
+        }
+        const versionJson = {
+          versionCode: runNum,
+          versionName: `1.${runNum}`,
+          apkUrl: `https://github.com/Elamin75/Dawai/releases/download/v${runNum}/Dawai.apk`,
+          headlineAr: rn.headlineAr,
+          releaseNotesAr: rn.ar,
+          releaseNotesEn: rn.en
+        };
+        fs.writeFileSync("version.json", JSON.stringify(versionJson, null, 2) + "\n", "utf8");
+        console.log(`Generated version.json for v1.${runNum} (${rn.ar.length} AR bullets)`);
+        EOF
+        ls -lh Dawai.apk Dawai.aab mapping.txt version.json
 
     - name: Publish APK, Google Play AAB & Mapping to GitHub Releases
       if: ${{ github.event_name != 'pull_request' }}
@@ -127,6 +154,7 @@ jobs:
           Dawai.apk
           Dawai.aab
           mapping.txt
+          version.json
         make_latest: true
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

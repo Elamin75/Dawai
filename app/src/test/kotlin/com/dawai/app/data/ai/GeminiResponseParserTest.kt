@@ -89,12 +89,41 @@ class GeminiResponseParserTest {
             GeminiPrescriptionAnalyzer.buildModelFallbackChain("gemini-helium")
         )
         assertEquals(
-            listOf("gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite"),
+            listOf("gemini-4-neon", "gemini-3.5-flash-lite", "gemini-helium"),
             GeminiPrescriptionAnalyzer.buildModelFallbackChain("gemini-4-neon")
         )
         assertEquals(
             listOf("gemini-3.5-flash-lite", "gemini-helium"),
             GeminiPrescriptionAnalyzer.buildModelFallbackChain("gemini-3.5-flash-lite")
         )
+    }
+
+    @Test
+    fun sanitizesApiKeyWithInvisibleRtlMarksAndQuotes() {
+        val dirty = " \u200F\"AQ.Ab8RN6Test_Key\u200E\"\n "
+        assertEquals(
+            "AQ.Ab8RN6Test_Key",
+            com.dawai.app.data.prefs.AppPreferences.sanitizeApiKey(dirty)
+        )
+    }
+
+    @Test
+    fun classifiesGeoBlockVsInvalidKeyVsRetryableErrors() {
+        val geo = GeminiPrescriptionAnalyzer.classifyGoogleApiError(
+            400,
+            """{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}"""
+        )
+        assertTrue(geo.messageArabic.contains("VPN"))
+        assertEquals(false, geo.allowModelFallback)
+
+        val badKey = GeminiPrescriptionAnalyzer.classifyGoogleApiError(
+            400,
+            """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"""
+        )
+        assertTrue(badKey.messageArabic.contains("غير صالح"))
+        assertEquals(false, badKey.allowModelFallback)
+
+        val overloaded = GeminiPrescriptionAnalyzer.classifyGoogleApiError(503, """{"error":{"code":503}}""")
+        assertEquals(true, overloaded.allowModelFallback)
     }
 }
