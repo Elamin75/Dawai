@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.Schedule
@@ -68,6 +69,7 @@ import com.dawai.app.data.local.PrescriptionEntity
 import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.components.ArabicTimePickerDialog
+import com.dawai.app.ui.components.ConfirmDeleteDialog
 import com.dawai.app.ui.components.CustomSegmentedTabRow
 import com.dawai.app.ui.components.FullScreenPrescriptionDialog
 import com.dawai.app.ui.components.MedicationFormIllustration
@@ -76,6 +78,7 @@ import com.dawai.app.ui.components.resolveProfileAvatarIcon
 import com.dawai.app.ui.theme.AiryHeaderBrush
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DangerRed
+import com.dawai.app.ui.theme.DangerRedContainer
 import com.dawai.app.ui.theme.DeepClinicalTeal
 import com.dawai.app.ui.theme.HairlineBorder
 import com.dawai.app.ui.theme.PureCardSurface
@@ -94,7 +97,8 @@ fun CabinetScreen(
     onAddProfileClick: () -> Unit,
     onToggleMedicationActive: (MedicationEntity) -> Unit,
     onDeleteMedication: (MedicationEntity) -> Unit,
-    onDeletePrescription: (PrescriptionEntity) -> Unit,
+    onDeletePrescription: (PrescriptionEntity, Boolean) -> Unit,
+    onClearCabinet: (Long?) -> Unit = {},
     onAddManualMedication: (
         profileId: Long,
         nameArabic: String,
@@ -110,8 +114,12 @@ fun CabinetScreen(
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = الأدوية, 1 = أرشيف الوصفات
     var showManualSheet by remember { mutableStateOf(false) }
     var viewingPrescription by remember { mutableStateOf<PrescriptionEntity?>(null) }
+    var pendingDeleteMed by remember { mutableStateOf<MedicationEntity?>(null) }
+    var pendingDeleteRx by remember { mutableStateOf<Pair<PrescriptionEntity, Int>?>(null) }
+    var showClearAllDialog by remember { mutableStateOf(false) }
 
     val profilesById = uiState.profiles.associateBy { it.id }
+    val hasCabinetItems = uiState.allMedications.isNotEmpty() || uiState.prescriptions.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -130,7 +138,7 @@ fun CabinetScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "خزانة الأدوية",
                         style = MaterialTheme.typography.headlineSmall,
@@ -142,15 +150,40 @@ fun CabinetScreen(
                         color = TextSecondaryMuted
                     )
                 }
-                OutlinedButton(
-                    onClick = { showManualSheet = true },
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = TealPrimary)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("يدوياً", color = TealPrimary, fontWeight = FontWeight.Bold)
+                    if (hasCabinetItems) {
+                        Surface(
+                            onClick = { showClearAllDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            color = DangerRedContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.28f))
+                        ) {
+                            Box(
+                                modifier = Modifier.size(40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = "مسح الكل",
+                                    tint = DangerRed,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showManualSheet = true },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = TealPrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("يدوياً", color = TealPrimary, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -192,7 +225,7 @@ fun CabinetScreen(
                             med = med,
                             profile = profile,
                             onToggleActive = { onToggleMedicationActive(med) },
-                            onDelete = { onDeleteMedication(med) }
+                            onDelete = { pendingDeleteMed = med }
                         )
                     }
                 }
@@ -218,7 +251,7 @@ fun CabinetScreen(
                             profile = profile,
                             linkedMedCount = linkedCount,
                             onOpenImage = { viewingPrescription = rx },
-                            onDelete = { onDeletePrescription(rx) }
+                            onDelete = { pendingDeleteRx = rx to linkedCount }
                         )
                     }
                 }
@@ -249,6 +282,69 @@ fun CabinetScreen(
         } else {
             viewingPrescription = null
         }
+    }
+
+    pendingDeleteMed?.let { med ->
+        ConfirmDeleteDialog(
+            title = "حذف الدواء؟",
+            message = "سيتم حذف «${med.nameArabic}» نهائياً وإيقاف جميع تنبيهاته القادمة.",
+            confirmLabel = "حذف الدواء",
+            onConfirm = {
+                onDeleteMedication(med)
+                pendingDeleteMed = null
+            },
+            onDismiss = { pendingDeleteMed = null }
+        )
+    }
+
+    pendingDeleteRx?.let { (rx, linkedCount) ->
+        if (linkedCount > 0) {
+            ConfirmDeleteDialog(
+                title = "حذف الوصفة الطبية؟",
+                message = "يرتبط بهذه الوصفة $linkedCount أدوية في الخزانة. هل تريد حذف الوصفة مع أدويتها وتنبيهاتها، أم حذف صورة الوصفة فقط؟",
+                confirmLabel = "حذف الوصفة مع أدويتها ($linkedCount)",
+                secondaryLabel = "حذف صورة الوصفة فقط (إبقاء الأدوية)",
+                onSecondaryAction = {
+                    onDeletePrescription(rx, false)
+                    pendingDeleteRx = null
+                },
+                onConfirm = {
+                    onDeletePrescription(rx, true)
+                    pendingDeleteRx = null
+                },
+                onDismiss = { pendingDeleteRx = null }
+            )
+        } else {
+            ConfirmDeleteDialog(
+                title = "حذف الوصفة من الأرشيف؟",
+                message = "سيتم حذف صورة الوصفة «${rx.doctorName.ifBlank { "وصفة طبية" }}» نهائياً من السجل.",
+                confirmLabel = "حذف الوصفة",
+                onConfirm = {
+                    onDeletePrescription(rx, false)
+                    pendingDeleteRx = null
+                },
+                onDismiss = { pendingDeleteRx = null }
+            )
+        }
+    }
+
+    if (showClearAllDialog) {
+        val selectedProfile = uiState.profiles.firstOrNull { it.id == uiState.selectedProfileId }
+        val scopeDesc = if (selectedProfile != null) {
+            "سيتم حذف جميع أدوية ووصفات «${selectedProfile.name}» وإيقاف تنبيهاتها. ستبقى ملفات العائلة ومفتاح الذكاء الاصطناعي كما هي."
+        } else {
+            "سيتم حذف جميع الأدوية والوصفات المحفوظة لكل أفراد العائلة وإيقاف جميع التنبيهات. ستبقى ملفات العائلة ومفتاح الذكاء الاصطناعي كما هي."
+        }
+        ConfirmDeleteDialog(
+            title = if (selectedProfile != null) "مسح أدوية ${selectedProfile.name}؟" else "مسح جميع الأدوية والوصفات؟",
+            message = scopeDesc,
+            confirmLabel = "مسح الكل",
+            onConfirm = {
+                onClearCabinet(uiState.selectedProfileId)
+                showClearAllDialog = false
+            },
+            onDismiss = { showClearAllDialog = false }
+        )
     }
 }
 

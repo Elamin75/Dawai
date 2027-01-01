@@ -184,7 +184,7 @@ fun CabinetScreenPreview() {
             onAddProfileClick = {},
             onToggleMedicationActive = {},
             onDeleteMedication = {},
-            onDeletePrescription = {},
+            onDeletePrescription = { _, _ -> },
             onAddManualMedication = { _, _, _, _, _, _, _, _, _ -> }
         )
     }

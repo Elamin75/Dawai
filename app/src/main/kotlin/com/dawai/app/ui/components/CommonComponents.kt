@@ -25,14 +25,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -60,6 +64,8 @@ import coil.compose.AsyncImage
 import com.dawai.app.data.ai.ImagePreprocessor
 import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.ui.theme.ArabicFormatters
+import com.dawai.app.ui.theme.DangerRed
+import com.dawai.app.ui.theme.DangerRedContainer
 import com.dawai.app.ui.theme.HairlineBorder
 import com.dawai.app.ui.theme.PureCardSurface
 import com.dawai.app.ui.theme.SurfaceVariantTint
@@ -364,4 +370,108 @@ fun FullScreenPrescriptionDialog(
             }
         }
     }
+}
+
+@Composable
+fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "حذف",
+    secondaryLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val hasSecondary = secondaryLabel != null && onSecondaryAction != null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PureCardSurface,
+        shape = RoundedCornerShape(26.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(DangerRedContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = DangerRed,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = TextPrimaryDark,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TextSecondaryMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (hasSecondary) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = onConfirm,
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text(confirmLabel, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onSecondaryAction!!,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text(secondaryLabel!!, color = TextPrimaryDark, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("إلغاء", color = TextSecondaryMuted)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!hasSecondary) {
+                Button(
+                    onClick = onConfirm,
+                    colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(confirmLabel, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = if (!hasSecondary) {
+            {
+                TextButton(onClick = onDismiss) {
+                    Text("إلغاء", color = TextSecondaryMuted)
+                }
+            }
+        } else null
+    )
 }

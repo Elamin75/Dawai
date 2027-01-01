@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Schedule
@@ -107,6 +108,7 @@ fun ScanReviewScreen(
     onChangeProfile: (Long) -> Unit,
     onDoctorNameChange: (String) -> Unit,
     onUpdateItem: (EditableMedicationItem) -> Unit,
+    onRemoveItem: (String) -> Unit = {},
     onAddBlankItem: () -> Unit,
     onCapturePillPhoto: (String) -> Unit,
     onConfirmSave: () -> Unit
@@ -337,6 +339,7 @@ fun ScanReviewScreen(
                     prescriptionImagePath = review.imagePath,
                     onOpenFullImage = { showFullImage = true },
                     onUpdate = onUpdateItem,
+                    onRemove = { onRemoveItem(item.localId) },
                     onEditTimeIndex = { index -> editingTimeTarget = item to index },
                     onAddTime = { editingTimeTarget = item to -1 },
                     onCapturePillPhoto = { onCapturePillPhoto(item.localId) }
@@ -401,6 +404,7 @@ private fun ReviewMedicationCard(
     prescriptionImagePath: String,
     onOpenFullImage: () -> Unit,
     onUpdate: (EditableMedicationItem) -> Unit,
+    onRemove: () -> Unit,
     onEditTimeIndex: (Int) -> Unit,
     onAddTime: () -> Unit,
     onCapturePillPhoto: () -> Unit
@@ -437,59 +441,78 @@ private fun ReviewMedicationCard(
         )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Summary Header Row
+            // Top Utility Row: include checkbox + confidence badge + remove button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Checkbox(
                         checked = item.included,
                         onCheckedChange = { onUpdate(item.copy(included = it)) }
                     )
-                    MedicationFormIllustration(
-                        form = item.form,
-                        accent = accent,
-                        size = 44.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Surface(color = confidenceBg, shape = RoundedCornerShape(10.dp)) {
                         Text(
-                            text = item.nameArabic.ifBlank { "دواء جديد — أدخل الاسم" },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimaryDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (item.nameOriginal.isNotBlank()) {
-                            Text(
-                                text = item.nameOriginal,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondaryMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = "${item.doseQuantity} • ${item.mealRelation.arabicLabel}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent
+                            text = item.confidence.arabicLabel,
+                            color = confidenceColor,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(color = confidenceBg, shape = RoundedCornerShape(10.dp)) {
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "حذف الدواء من المراجعة",
+                        tint = DangerRed,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Full-width Medication Identity Row (zero name truncation)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MedicationFormIllustration(
+                    form = item.form,
+                    accent = accent,
+                    size = 46.dp
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.confidence.arabicLabel,
-                        color = confidenceColor,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        text = item.nameArabic.ifBlank { "دواء جديد — أدخل الاسم" },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimaryDark,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (item.nameOriginal.isNotBlank()) {
+                        Text(
+                            text = item.nameOriginal,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondaryMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "${item.doseQuantity} • ${item.mealRelation.arabicLabel}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent
                     )
                 }
             }

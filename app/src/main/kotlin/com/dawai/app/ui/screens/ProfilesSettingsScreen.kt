@@ -54,6 +54,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,7 @@ import com.dawai.app.data.prefs.AppPreferences
 import com.dawai.app.data.prefs.UserSettings
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.components.ArabicTimePickerDialog
+import com.dawai.app.ui.components.ConfirmDeleteDialog
 import com.dawai.app.ui.components.ProfileAvatarBadge
 import com.dawai.app.ui.components.resolveProfileAvatarIcon
 import com.dawai.app.ui.theme.AiryHeaderBrush
@@ -117,6 +119,8 @@ fun ProfilesSettingsScreen(
     onShowCurrentWhatsNew: () -> Unit = {}
 ) {
     var editingProfile by remember { mutableStateOf<ProfileEntity?>(null) }
+    var pendingDeleteProfile by remember { mutableStateOf<ProfileEntity?>(null) }
+    var showDeleteApiKeyDialog by remember { mutableStateOf(false) }
     var apiKeyDraft by remember(uiState.settings.geminiApiKey) {
         mutableStateOf(uiState.settings.geminiApiKey)
     }
@@ -210,7 +214,7 @@ fun ProfilesSettingsScreen(
                     profile = profile,
                     canDelete = uiState.profiles.size > 1,
                     onEdit = { editingProfile = profile },
-                    onDelete = { onDeleteProfile(profile) }
+                    onDelete = { pendingDeleteProfile = profile }
                 )
             }
 
@@ -450,6 +454,27 @@ fun ProfilesSettingsScreen(
                                         label = { Text("فائق للخط الصعب (Neon)") }
                                     )
                                 }
+
+                                if (uiState.settings.hasApiKey) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    TextButton(
+                                        onClick = { showDeleteApiKeyDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = DangerRed,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "حذف المفتاح المحفوظ",
+                                            color = DangerRed,
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -636,6 +661,33 @@ fun ProfilesSettingsScreen(
                 onSaveProfile(updated)
                 editingProfile = null
             }
+        )
+    }
+
+    pendingDeleteProfile?.let { profile ->
+        ConfirmDeleteDialog(
+            title = "حذف ملف ${profile.name}؟",
+            message = "سيتم حذف ملف «${profile.name}» مع جميع الأدوية والوصفات والتنبيهات المرتبطة به نهائياً.",
+            confirmLabel = "حذف الملف",
+            onConfirm = {
+                onDeleteProfile(profile)
+                pendingDeleteProfile = null
+            },
+            onDismiss = { pendingDeleteProfile = null }
+        )
+    }
+
+    if (showDeleteApiKeyDialog) {
+        ConfirmDeleteDialog(
+            title = "حذف مفتاح الذكاء الاصطناعي؟",
+            message = "سيتم مسح مفتاح Gemini API المحفوظ من هذا الجهاز. يمكنك إدخال مفتاح جديد في أي وقت.",
+            confirmLabel = "حذف المفتاح",
+            onConfirm = {
+                apiKeyDraft = ""
+                onSaveApiKey("")
+                showDeleteApiKeyDialog = false
+            },
+            onDismiss = { showDeleteApiKeyDialog = false }
         )
     }
 }

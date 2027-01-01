@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -38,12 +39,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +74,7 @@ import com.dawai.app.data.local.MedicationEntity
 import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.components.AdherenceRingGauge
+import com.dawai.app.ui.components.ConfirmDeleteDialog
 import com.dawai.app.ui.components.InAppUpdateBannerCard
 import com.dawai.app.ui.components.MedicationFormIllustration
 import com.dawai.app.ui.components.PeriodVectorIcon
@@ -109,6 +116,7 @@ fun TodayScreen(
     onDoseAction: (TodayDoseItem, String) -> Unit,
     onUndoDose: (TodayDoseItem) -> Unit,
     onLogAsNeeded: (MedicationEntity) -> Unit,
+    onDeleteMedication: (MedicationEntity) -> Unit = {},
     onScanClick: () -> Unit,
     onTryDemoClick: () -> Unit,
     onInstallUpdateNow: () -> Unit = {},
@@ -116,6 +124,7 @@ fun TodayScreen(
     onShowUpdateNotes: (RemoteUpdateMetadata) -> Unit = {},
     onDismissUpdateBanner: () -> Unit = {}
 ) {
+    var pendingDeleteMed by remember { mutableStateOf<MedicationEntity?>(null) }
     val totalCount = uiState.todayDoses.size
     val takenCount = uiState.todayDoses.count { it.state == DisplayDoseState.TAKEN }
     val nextDose = uiState.todayDoses.firstOrNull {
@@ -262,7 +271,8 @@ fun TodayScreen(
                                 onTaken = { onDoseAction(dose, AlarmActionReceiver.ACTION_TAKEN) },
                                 onSnooze = { onDoseAction(dose, AlarmActionReceiver.ACTION_SNOOZE) },
                                 onSkip = { onDoseAction(dose, AlarmActionReceiver.ACTION_SKIP) },
-                                onUndo = { onUndoDose(dose) }
+                                onUndo = { onUndoDose(dose) },
+                                onDelete = { pendingDeleteMed = dose.medication }
                             )
                         }
                     }
@@ -311,11 +321,25 @@ fun TodayScreen(
                     AsNeededMedicationCard(
                         med = med,
                         profile = profile,
-                        onTakeNow = { onLogAsNeeded(med) }
+                        onTakeNow = { onLogAsNeeded(med) },
+                        onDelete = { pendingDeleteMed = med }
                     )
                 }
             }
         }
+    }
+
+    pendingDeleteMed?.let { med ->
+        ConfirmDeleteDialog(
+            title = "حذف الدواء؟",
+            message = "سيتم حذف «${med.nameArabic}» نهائياً وإيقاف جميع تنبيهاته القادمة.",
+            confirmLabel = "حذف الدواء",
+            onConfirm = {
+                onDeleteMedication(med)
+                pendingDeleteMed = null
+            },
+            onDismiss = { pendingDeleteMed = null }
+        )
     }
 }
 
@@ -525,7 +549,8 @@ private fun DoseCard(
     onTaken: () -> Unit,
     onSnooze: () -> Unit,
     onSkip: () -> Unit,
-    onUndo: () -> Unit
+    onUndo: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val accent = Color(item.profile.colorHex)
@@ -591,18 +616,31 @@ private fun DoseCard(
                     }
                 }
 
-                TextButton(
-                    onClick = onUndo,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Replay,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = TextSecondaryMuted
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("تراجع", style = MaterialTheme.typography.labelLarge, color = TextSecondaryMuted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onUndo,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Replay,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = TextSecondaryMuted
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("تراجع", style = MaterialTheme.typography.labelLarge, color = TextSecondaryMuted)
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "حذف الدواء",
+                            tint = TextSubtleGray,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -708,6 +746,18 @@ private fun DoseCard(
                             DisplayDoseState.OVERDUE -> StatusBadge("متأخرة", DangerRed, DangerRedContainer)
                             DisplayDoseState.SNOOZED -> StatusBadge("مؤجلة ١٥ د", WarningAmber, WarningAmberContainer)
                             else -> Unit
+                        }
+
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "حذف الدواء",
+                                tint = TextSubtleGray,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -839,7 +889,8 @@ private fun StatusBadge(label: String, textColor: Color, bgColor: Color) {
 private fun AsNeededMedicationCard(
     med: MedicationEntity,
     profile: ProfileEntity,
-    onTakeNow: () -> Unit
+    onTakeNow: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val accent = Color(profile.colorHex)
     val form = MedicationForm.fromCode(med.form)
@@ -866,14 +917,26 @@ private fun AsNeededMedicationCard(
                     color = TextSecondaryMuted
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Button(
                 onClick = onTakeNow,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accent),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text("سجّل جرعة", fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.width(2.dp))
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "حذف الدواء",
+                    tint = TextSubtleGray,
+                    modifier = Modifier.size(19.dp)
+                )
             }
         }
     }

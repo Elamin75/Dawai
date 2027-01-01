@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 
@@ -471,6 +472,16 @@ class DawaiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun removeReviewItem(localId: String) {
+        _scanState.update { state ->
+            if (state is ScanFlowState.Review) {
+                state.copy(items = state.items.filterNot { it.localId == localId })
+            } else {
+                state
+            }
+        }
+    }
+
     fun attachPillPhotoToReviewItem(localId: String, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val path = ImagePreprocessor.savePillBoxPhoto(getApplication(), uri) ?: return@launch
@@ -628,18 +639,73 @@ class DawaiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun deleteLocalFileSafely(path: String?) {
+        if (path.isNullOrBlank()) return
+        runCatching {
+            val file = File(path)
+            val appRoot = getApplication<Application>().filesDir.parentFile?.canonicalPath
+            if (file.exists() && appRoot != null && file.canonicalPath.startsWith(appRoot)) {
+                file.delete()
+            }
+        }
+    }
+
     fun deleteMedication(med: MedicationEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             AlarmScheduler.cancelMedicationAlarm(getApplication(), med.id)
+            deleteLocalFileSafely(med.pillPhotoPath)
             dao.deleteMedication(med)
             _bannerMessage.value = "تم حذف ${med.nameArabic}"
         }
     }
 
-    fun deletePrescription(prescription: PrescriptionEntity) {
+    fun deletePrescription(prescription: PrescriptionEntity, deleteLinkedMedications: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (deleteLinkedMedications) {
+                val linkedMeds = dao.getMedicationsForPrescription(prescription.id)
+                for (med in linkedMeds) {
+                    AlarmScheduler.cancelMedicationAlarm(getApplication(), med.id)
+                    deleteLocalFileSafely(med.pillPhotoPath)
+                    dao.deleteMedication(med)
+                }
+            }
+            deleteLocalFileSafely(prescription.imagePath)
             dao.deletePrescription(prescription)
-            _bannerMessage.value = "تم حذف الوصفة من السجل"
+            _bannerMessage.value = if (deleteLinkedMedications) {
+                "تم حذف الوصفة وأدويتها المرتبطة"
+            } else {
+                "تم حذف الوصفة من الأرشيف"
+            }
+        }
+    }
+
+    fun clearCabinetData(profileId: Long?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val meds = if (profileId == null) {
+                dao.getAllMedicationsList()
+            } else {
+                dao.getMedicationsForProfile(profileId)
+            }
+            val prescriptions = if (profileId == null) {
+                dao.getAllPrescriptionsList()
+            } else {
+                dao.getPrescriptionsForProfile(profileId)
+            }
+            for (med in meds) {
+                AlarmScheduler.cancelMedicationAlarm(getApplication(), med.id)
+                deleteLocalFileSafely(med.pillPhotoPath)
+            }
+            for (rx in prescriptions) {
+                deleteLocalFileSafely(rx.imagePath)
+            }
+            if (profileId == null) {
+                dao.deleteAllMedications()
+                dao.deleteAllPrescriptions()
+            } else {
+                dao.deleteMedicationsForProfile(profileId)
+                dao.deletePrescriptionsForProfile(profileId)
+            }
+            _bannerMessage.value = "تم حذف الأدوية والوصفات المحددة"
         }
     }
 
@@ -663,6 +729,15 @@ class DawaiViewModel(application: Application) : AndroidViewModel(application) {
             if (dao.getProfileCount() <= 1) {
                 _bannerMessage.value = "يجب بقاء ملف شخصي واحد على الأقل."
                 return@launch
+            }
+            val profileMeds = dao.getMedicationsForProfile(profile.id)
+            val profilePrescriptions = dao.getPrescriptionsForProfile(profile.id)
+            for (med in profileMeds) {
+                AlarmScheduler.cancelMedicationAlarm(getApplication(), med.id)
+                deleteLocalFileSafely(med.pillPhotoPath)
+            }
+            for (rx in profilePrescriptions) {
+                deleteLocalFileSafely(rx.imagePath)
             }
             dao.deleteProfile(profile)
             if (_selectedProfileId.value == profile.id) {

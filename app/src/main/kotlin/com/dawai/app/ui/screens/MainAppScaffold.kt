@@ -106,12 +106,14 @@ fun MainAppScaffold(
     onChangeReviewProfile: (Long) -> Unit,
     onChangeReviewDoctor: (String) -> Unit,
     onUpdateReviewItem: (EditableMedicationItem) -> Unit,
+    onRemoveReviewItem: (String) -> Unit = {},
     onAddBlankReviewItem: () -> Unit,
     onCapturePillPhoto: (String) -> Unit,
     onConfirmSaveReview: () -> Unit,
     onToggleMedicationActive: (MedicationEntity) -> Unit,
     onDeleteMedication: (MedicationEntity) -> Unit,
-    onDeletePrescription: (PrescriptionEntity) -> Unit,
+    onDeletePrescription: (PrescriptionEntity, Boolean) -> Unit,
+    onClearCabinet: (Long?) -> Unit = {},
     onAddManualMedication: (Long, String, String, String, MedicationForm, MealRelation, Boolean, List<String>, Int) -> Unit,
     onSaveProfile: (ProfileEntity) -> Unit,
     onDeleteProfile: (ProfileEntity) -> Unit,
@@ -170,6 +172,7 @@ fun MainAppScaffold(
             onChangeProfile = onChangeReviewProfile,
             onDoctorNameChange = onChangeReviewDoctor,
             onUpdateItem = onUpdateReviewItem,
+            onRemoveItem = onRemoveReviewItem,
             onAddBlankItem = onAddBlankReviewItem,
             onCapturePillPhoto = onCapturePillPhoto,
             onConfirmSave = onConfirmSaveReview
@@ -253,6 +256,7 @@ fun MainAppScaffold(
                     onDoseAction = onDoseAction,
                     onUndoDose = onUndoDose,
                     onLogAsNeeded = onLogAsNeeded,
+                    onDeleteMedication = onDeleteMedication,
                     onScanClick = { showScanSheet = true },
                     onTryDemoClick = {
                         val defaultTarget = uiState.selectedProfileId ?: uiState.profiles.firstOrNull()?.id ?: 1L
@@ -274,6 +278,7 @@ fun MainAppScaffold(
                     onToggleMedicationActive = onToggleMedicationActive,
                     onDeleteMedication = onDeleteMedication,
                     onDeletePrescription = onDeletePrescription,
+                    onClearCabinet = onClearCabinet,
                     onAddManualMedication = onAddManualMedication
                 )
 

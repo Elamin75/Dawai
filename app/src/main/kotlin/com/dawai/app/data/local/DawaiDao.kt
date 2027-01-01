@@ -38,15 +38,36 @@ interface DawaiDao {
     @Query("SELECT * FROM prescriptions ORDER BY createdAt DESC")
     fun observePrescriptions(): Flow<List<PrescriptionEntity>>
 
+    @Query("SELECT * FROM prescriptions")
+    suspend fun getAllPrescriptionsList(): List<PrescriptionEntity>
+
+    @Query("SELECT * FROM prescriptions WHERE profileId = :profileId")
+    suspend fun getPrescriptionsForProfile(profileId: Long): List<PrescriptionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPrescription(prescription: PrescriptionEntity): Long
 
     @Delete
     suspend fun deletePrescription(prescription: PrescriptionEntity)
 
+    @Query("DELETE FROM prescriptions")
+    suspend fun deleteAllPrescriptions()
+
+    @Query("DELETE FROM prescriptions WHERE profileId = :profileId")
+    suspend fun deletePrescriptionsForProfile(profileId: Long)
+
     // Medications
     @Query("SELECT * FROM medications ORDER BY isActive DESC, createdAt DESC")
     fun observeMedications(): Flow<List<MedicationEntity>>
+
+    @Query("SELECT * FROM medications")
+    suspend fun getAllMedicationsList(): List<MedicationEntity>
+
+    @Query("SELECT * FROM medications WHERE profileId = :profileId")
+    suspend fun getMedicationsForProfile(profileId: Long): List<MedicationEntity>
+
+    @Query("SELECT * FROM medications WHERE prescriptionId = :prescriptionId")
+    suspend fun getMedicationsForPrescription(prescriptionId: Long): List<MedicationEntity>
 
     @Query("SELECT * FROM medications WHERE isActive = 1 AND isAsNeeded = 0")
     suspend fun getAllActiveScheduledMedications(): List<MedicationEntity>
@@ -65,6 +86,12 @@ interface DawaiDao {
 
     @Delete
     suspend fun deleteMedication(medication: MedicationEntity)
+
+    @Query("DELETE FROM medications")
+    suspend fun deleteAllMedications()
+
+    @Query("DELETE FROM medications WHERE profileId = :profileId")
+    suspend fun deleteMedicationsForProfile(profileId: Long)
 
     @Transaction
     suspend fun savePrescriptionWithMedications(
