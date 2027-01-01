@@ -2,13 +2,13 @@
   "headlineAr": "ما الجديد في تحديث «دوائي»",
   "headlineEn": "What is New in Dawai",
   "ar": [
-    "ميزة الحذف الشاملة والآمنة: حذف الأدوية مباشرة من شاشة اليوم ومراجعة الوصفة والخزانة، مع خيار حذف الوصفة مع أدويتها أو مسح الكل مع رسائل تأكيد وإيقاف فوري للتنبيهات.",
-    "حماية حذف ملفات العائلة ومفتاح Gemini بتأكيد مسبق مع تنظيف كامل للتنبيهات والصور المحفوظة.",
-    "تصميم طبي فاخر بخط Tajawal العربي ورسوم طبية متجهية وتحديثات تلقائية داخل التطبيق."
+    "واجهة طبية عصرية جديدة بألوان الأخضر الغابي والبرتقالي الدافئ على خلفية بيضاء نقية، مع شريط بحث فوري وزر (مسح ذكي) وخط زمني متصل لجرعات اليوم.",
+    "بطاقة التزام رئيسية بإحصائيات يومية وأزرار اختصار سريعة وشريط تنقل سفلي نظيف دون أزرار عائمة تحجب المحتوى.",
+    "ميزة الحذف الآمن الشاملة للأدوية والوصفات والملفات مع رسائل تأكيد وإيقاف فوري للتنبيهات."
   ],
   "en": [
-    "Comprehensive confirmation-protected Delete: remove medications from Today, Scan Review, and Cabinet, delete prescriptions with linked medications, or clear all items with instant alarm cleanup.",
-    "Safe profile and saved API key deletion with confirmation dialogs and automatic orphaned alarm and photo cleanup.",
-    "Clinical-luxury Tajawal RTL redesign with vector medical illustrations and automatic in-app updates."
+    "Fresh pharmaceutical-editorial UI in deep forest green and warm tangerine on crisp white, with live search, embedded AI Scan pill, and connected daily dose timeline.",
+    "Botanical hero card with daily impact stats, 4 quick-action tiles, and an uncluttered bottom navigation bar with zero floating FAB overlap.",
+    "Comprehensive confirmation-protected Delete across Today, Review, Cabinet, and Family profiles."
   ]
 }

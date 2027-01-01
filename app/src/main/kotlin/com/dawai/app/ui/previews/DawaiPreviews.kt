@@ -22,8 +22,8 @@ import com.dawai.app.ui.screens.TodayScreen
 import com.dawai.app.ui.theme.DawaiTheme
 
 private val sampleProfiles = listOf(
-    ProfileEntity(id = 1, name = "أنا", avatarEmoji = "self", colorHex = 0xFF0B7266, relation = "شخصي"),
-    ProfileEntity(id = 2, name = "أمي", avatarEmoji = "mother", colorHex = 0xFFD4552D, relation = "الوالدة"),
+    ProfileEntity(id = 1, name = "أنا", avatarEmoji = "self", colorHex = 0xFF145341, relation = "شخصي"),
+    ProfileEntity(id = 2, name = "أمي", avatarEmoji = "mother", colorHex = 0xFFE86C1F, relation = "الوالدة"),
     ProfileEntity(id = 3, name = "أبي", avatarEmoji = "father", colorHex = 0xFF1E5FA8, relation = "الوالد")
 )
 
@@ -61,6 +61,7 @@ fun TodayScreenPreview() {
             uiState = DawaiUiState(
                 profiles = sampleProfiles,
                 selectedProfileId = null,
+                allMedications = listOf(sampleMed1, sampleMed2),
                 todayDoses = listOf(
                     TodayDoseItem(sampleMed2, sampleProfiles[2], 20000L, 8 * 60, DisplayDoseState.TAKEN),
                     TodayDoseItem(sampleMed1, sampleProfiles[1], 20000L, 8 * 60 + 30, DisplayDoseState.PENDING),
@@ -151,7 +152,7 @@ fun AlarmScreenPreview() {
                 profileId = 2L,
                 profileName = "أمي",
                 profileEmoji = "mother",
-                profileColorHex = 0xFFD4552D,
+                profileColorHex = 0xFFE86C1F,
                 medNameArabic = "أموكسيل ٥٠٠ ملجم",
                 medNameOriginal = "Amoxil 500mg",
                 doseQuantity = "كبسولة واحدة",

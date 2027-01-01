@@ -22,11 +22,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,16 +70,112 @@ import com.dawai.app.data.local.ProfileEntity
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DangerRed
 import com.dawai.app.ui.theme.DangerRedContainer
+import com.dawai.app.ui.theme.DeepClinicalTeal
 import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.NeutralPillBg
 import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SageIconBg
+import com.dawai.app.ui.theme.SageIconTint
 import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TangerineAccent
 import com.dawai.app.ui.theme.TealPrimary
 import com.dawai.app.ui.theme.TealPrimaryContainer
 import com.dawai.app.ui.theme.TextPrimaryDark
 import com.dawai.app.ui.theme.TextSecondaryMuted
+import com.dawai.app.ui.theme.TextSubtleGray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+@Composable
+fun SearchAndAiScanBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    onAiScanClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        shape = RoundedCornerShape(50),
+        color = NeutralPillBg
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 14.dp, end = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = TextSubtleGray,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSubtleGray
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimaryDark),
+                    cursorBrush = SolidColor(DeepClinicalTeal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "مسح البحث",
+                        tint = TextSecondaryMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Surface(
+                onClick = onAiScanClick,
+                shape = RoundedCornerShape(50),
+                color = DeepClinicalTeal
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = TangerineAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "مسح ذكي",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun ProfileFilterBar(
@@ -87,7 +187,7 @@ fun ProfileFilterBar(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -95,10 +195,8 @@ fun ProfileFilterBar(
             val isSelected = selectedProfileId == null
             Surface(
                 onClick = { onSelectProfile(null) },
-                shape = RoundedCornerShape(24.dp),
-                color = if (isSelected) TealPrimary else PureCardSurface,
-                border = if (isSelected) null else BorderStroke(1.dp, HairlineBorder),
-                shadowElevation = if (isSelected) 2.dp else 0.dp
+                shape = RoundedCornerShape(50),
+                color = if (isSelected) DeepClinicalTeal else NeutralPillBg
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -107,8 +205,8 @@ fun ProfileFilterBar(
                     Icon(
                         imageVector = Icons.Rounded.Groups,
                         contentDescription = null,
-                        tint = if (isSelected) Color.White else TealPrimary,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isSelected) Color.White else TextSecondaryMuted,
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -125,10 +223,8 @@ fun ProfileFilterBar(
             val isSelected = selectedProfileId == profile.id
             Surface(
                 onClick = { onSelectProfile(profile.id) },
-                shape = RoundedCornerShape(24.dp),
-                color = if (isSelected) accent else PureCardSurface,
-                border = if (isSelected) null else BorderStroke(1.dp, HairlineBorder),
-                shadowElevation = if (isSelected) 2.dp else 0.dp
+                shape = RoundedCornerShape(50),
+                color = if (isSelected) DeepClinicalTeal else NeutralPillBg
             ) {
                 Row(
                     modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
@@ -139,8 +235,8 @@ fun ProfileFilterBar(
                             .size(26.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isSelected) Color.White.copy(alpha = 0.22f)
-                                else accent.copy(alpha = 0.13f)
+                                if (isSelected) Color.White.copy(alpha = 0.18f)
+                                else accent.copy(alpha = 0.15f)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -148,7 +244,7 @@ fun ProfileFilterBar(
                             imageVector = resolveProfileAvatarIcon(profile.avatarEmoji),
                             contentDescription = profile.name,
                             tint = if (isSelected) Color.White else accent,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(7.dp))
@@ -164,9 +260,8 @@ fun ProfileFilterBar(
         item(key = "add_profile") {
             Surface(
                 onClick = onAddProfileClick,
-                shape = RoundedCornerShape(24.dp),
-                color = TealPrimaryContainer.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.28f))
+                shape = RoundedCornerShape(50),
+                color = SageIconBg
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -175,14 +270,14 @@ fun ProfileFilterBar(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "إضافة فرد",
-                        tint = TealPrimary,
-                        modifier = Modifier.size(18.dp)
+                        tint = SageIconTint,
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "فرد",
                         style = MaterialTheme.typography.labelLarge,
-                        color = TealPrimary
+                        color = SageIconTint
                     )
                 }
             }

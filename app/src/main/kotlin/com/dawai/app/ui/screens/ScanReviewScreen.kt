@@ -86,12 +86,14 @@ import com.dawai.app.ui.components.resolveProfileAvatarIcon
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DangerRed
 import com.dawai.app.ui.theme.DangerRedContainer
+import com.dawai.app.ui.theme.DeepClinicalTeal
 import com.dawai.app.ui.theme.HairlineBorder
 import com.dawai.app.ui.theme.PureCardSurface
 import com.dawai.app.ui.theme.SoftCreamBackground
 import com.dawai.app.ui.theme.SuccessGreen
 import com.dawai.app.ui.theme.SuccessGreenContainer
 import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TangerineAccent
 import com.dawai.app.ui.theme.TealPrimary
 import com.dawai.app.ui.theme.TextPrimaryDark
 import com.dawai.app.ui.theme.TextSecondaryMuted
@@ -162,9 +164,9 @@ fun ScanReviewScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = TangerineAccent)
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))

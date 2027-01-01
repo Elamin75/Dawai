@@ -11,12 +11,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Elderly
@@ -53,10 +58,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dawai.app.alarm.DayPeriodArabic
 import com.dawai.app.data.ai.MedicationForm
+import com.dawai.app.ui.theme.DeepClinicalTeal
 import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.NeutralPillBg
 import com.dawai.app.ui.theme.PureCardSurface
 import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TangerineAccent
 import com.dawai.app.ui.theme.TealPrimary
+import com.dawai.app.ui.theme.TextPrimaryDark
 import com.dawai.app.ui.theme.TextSecondaryMuted
 
 /**
@@ -394,7 +403,7 @@ fun AdherenceRingGauge(
             val inset = strokeWidth / 2f
             val arcSize = Size(this.size.width - strokeWidth, this.size.height - strokeWidth)
             drawArc(
-                color = Color.White.copy(alpha = 0.22f),
+                color = Color.White.copy(alpha = 0.16f),
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -403,7 +412,7 @@ fun AdherenceRingGauge(
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
             )
             drawArc(
-                color = Color(0xFFA7F3E5),
+                color = TangerineAccent,
                 startAngle = -90f,
                 sweepAngle = 360f * animatedProgress,
                 useCenter = false,
@@ -439,9 +448,8 @@ fun CustomSegmentedTabRow(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = SurfaceVariantTint,
-        border = BorderStroke(1.dp, HairlineBorder)
+        shape = RoundedCornerShape(50),
+        color = NeutralPillBg
     ) {
         Row(
             modifier = Modifier
@@ -454,25 +462,124 @@ fun CustomSegmentedTabRow(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(50))
                         .clickable { onSelect(idx) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) PureCardSurface else Color.Transparent,
+                    shape = RoundedCornerShape(50),
+                    color = if (isSelected) DeepClinicalTeal else Color.Transparent,
                     shadowElevation = if (isSelected) 1.dp else 0.dp
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 10.dp),
+                        modifier = Modifier.padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) TealPrimary else TextSecondaryMuted,
+                            color = if (isSelected) Color.White else TextSecondaryMuted,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Editorial Luminane-inspired section header with a warm tangerine accent dash and optional trailing link.
+ */
+@Composable
+fun EyebrowSectionHeader(
+    eyebrow: String,
+    title: String,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(18.dp)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(TangerineAccent)
+                )
+                Text(
+                    text = eyebrow,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TangerineAccent,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = TextPrimaryDark
+            )
+        }
+
+        if (actionLabel != null) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(
+                        if (onActionClick != null) Modifier.clickable(onClick = onActionClick) else Modifier
+                    )
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (onActionClick != null) TealPrimary else TextSecondaryMuted
+                )
+                if (onActionClick != null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = TealPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Subtle translucent botanical leaf & orbital arcs drawn behind the dark forest hero card.
+ */
+@Composable
+fun BotanicalWatermarkCanvas(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        drawCircle(
+            color = Color.White.copy(alpha = 0.05f),
+            radius = h * 0.65f,
+            center = Offset(w * 0.12f, h * 0.92f)
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.06f),
+            radius = h * 0.42f,
+            center = Offset(w * 0.12f, h * 0.92f),
+            style = Stroke(width = 1.5.dp.toPx())
+        )
+        drawCircle(
+            color = Color(0xFFF0741E).copy(alpha = 0.07f),
+            radius = h * 0.36f,
+            center = Offset(w * 0.92f, h * 0.08f)
+        )
     }
 }

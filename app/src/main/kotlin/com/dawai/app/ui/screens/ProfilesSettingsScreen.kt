@@ -78,9 +78,9 @@ import com.dawai.app.data.prefs.UserSettings
 import com.dawai.app.ui.DawaiUiState
 import com.dawai.app.ui.components.ArabicTimePickerDialog
 import com.dawai.app.ui.components.ConfirmDeleteDialog
+import com.dawai.app.ui.components.EyebrowSectionHeader
 import com.dawai.app.ui.components.ProfileAvatarBadge
 import com.dawai.app.ui.components.resolveProfileAvatarIcon
-import com.dawai.app.ui.theme.AiryHeaderBrush
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DangerRed
 import com.dawai.app.ui.theme.DangerRedContainer
@@ -93,6 +93,7 @@ import com.dawai.app.ui.theme.SoftCreamBackground
 import com.dawai.app.ui.theme.SuccessGreen
 import com.dawai.app.ui.theme.SuccessGreenContainer
 import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TangerineAccent
 import com.dawai.app.ui.theme.TealPrimary
 import com.dawai.app.ui.theme.TealPrimaryContainer
 import com.dawai.app.ui.theme.TextPrimaryDark
@@ -154,25 +155,38 @@ fun ProfilesSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(AiryHeaderBrush)
+                .background(PureCardSurface)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(16.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(TangerineAccent)
+                        )
+                        Text(
+                            text = "إدارة الرعاية والتنبيهات",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TangerineAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         text = "العائلة والإعدادات",
                         style = MaterialTheme.typography.headlineSmall,
                         color = DeepClinicalTeal
-                    )
-                    Text(
-                        text = "ملفات أفراد العائلة، التنبيهات، وقراءة الوصفات",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondaryMuted
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -185,7 +199,8 @@ fun ProfilesSettingsScreen(
                             relation = "فرد من العائلة"
                         )
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepClinicalTeal),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -202,10 +217,9 @@ fun ProfilesSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "family_section_title") {
-                Text(
-                    text = "أفراد العائلة (${uiState.profiles.size})",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimaryDark
+                EyebrowSectionHeader(
+                    eyebrow = "الملفات المحفوظة",
+                    title = "أفراد العائلة (${uiState.profiles.size})"
                 )
             }
 
@@ -220,10 +234,9 @@ fun ProfilesSettingsScreen(
 
             item(key = "settings_section_title") {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "الذكاء الاصطناعي والتنبيهات",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimaryDark
+                EyebrowSectionHeader(
+                    eyebrow = "تخصيص التطبيق",
+                    title = "الذكاء الاصطناعي والتنبيهات"
                 )
             }
 

@@ -45,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,7 @@ import com.dawai.app.ui.components.CustomSegmentedTabRow
 import com.dawai.app.ui.components.FullScreenPrescriptionDialog
 import com.dawai.app.ui.components.MedicationFormIllustration
 import com.dawai.app.ui.components.ProfileFilterBar
+import com.dawai.app.ui.components.SearchAndAiScanBar
 import com.dawai.app.ui.components.resolveProfileAvatarIcon
 import com.dawai.app.ui.theme.AiryHeaderBrush
 import com.dawai.app.ui.theme.ArabicFormatters
@@ -81,9 +83,13 @@ import com.dawai.app.ui.theme.DangerRed
 import com.dawai.app.ui.theme.DangerRedContainer
 import com.dawai.app.ui.theme.DeepClinicalTeal
 import com.dawai.app.ui.theme.HairlineBorder
+import com.dawai.app.ui.theme.NeutralPillBg
 import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SageIconBg
+import com.dawai.app.ui.theme.SageIconTint
 import com.dawai.app.ui.theme.SoftCreamBackground
 import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TangerineAccent
 import com.dawai.app.ui.theme.TealPrimary
 import com.dawai.app.ui.theme.TealPrimaryContainer
 import com.dawai.app.ui.theme.TextPrimaryDark
@@ -93,6 +99,9 @@ import java.io.File
 @Composable
 fun CabinetScreen(
     uiState: DawaiUiState,
+    openManualAddInitially: Boolean = false,
+    onConsumeManualAddFlag: () -> Unit = {},
+    onAiScanClick: () -> Unit = {},
     onSelectProfile: (Long?) -> Unit,
     onAddProfileClick: () -> Unit,
     onToggleMedicationActive: (MedicationEntity) -> Unit,
@@ -112,13 +121,36 @@ fun CabinetScreen(
     ) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = الأدوية, 1 = أرشيف الوصفات
+    var searchQuery by remember { mutableStateOf("") }
     var showManualSheet by remember { mutableStateOf(false) }
     var viewingPrescription by remember { mutableStateOf<PrescriptionEntity?>(null) }
     var pendingDeleteMed by remember { mutableStateOf<MedicationEntity?>(null) }
     var pendingDeleteRx by remember { mutableStateOf<Pair<PrescriptionEntity, Int>?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
 
+    LaunchedEffect(openManualAddInitially) {
+        if (openManualAddInitially) {
+            showManualSheet = true
+            onConsumeManualAddFlag()
+        }
+    }
+
     val profilesById = uiState.profiles.associateBy { it.id }
+    val normalizedQuery = searchQuery.trim()
+    val filteredMeds = remember(uiState.allMedications, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) uiState.allMedications
+        else uiState.allMedications.filter { med ->
+            med.nameArabic.contains(normalizedQuery, ignoreCase = true) ||
+                med.nameOriginal.contains(normalizedQuery, ignoreCase = true)
+        }
+    }
+    val filteredPrescriptions = remember(uiState.prescriptions, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) uiState.prescriptions
+        else uiState.prescriptions.filter { rx ->
+            rx.doctorName.contains(normalizedQuery, ignoreCase = true) ||
+                rx.visitDate.contains(normalizedQuery, ignoreCase = true)
+        }
+    }
     val hasCabinetItems = uiState.allMedications.isNotEmpty() || uiState.prescriptions.isNotEmpty()
 
     Column(
@@ -129,25 +161,38 @@ fun CabinetScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(AiryHeaderBrush)
+                .background(PureCardSurface)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 2.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(16.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(TangerineAccent)
+                        )
+                        Text(
+                            text = "الأدوية والوصفات",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TangerineAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         text = "خزانة الأدوية",
                         style = MaterialTheme.typography.headlineSmall,
                         color = DeepClinicalTeal
-                    )
-                    Text(
-                        text = "الأدوية النشطة وأرشيف الوصفات المصوّرة",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondaryMuted
                     )
                 }
                 Row(
@@ -157,9 +202,8 @@ fun CabinetScreen(
                     if (hasCabinetItems) {
                         Surface(
                             onClick = { showClearAllDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            color = DangerRedContainer.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.28f))
+                            shape = CircleShape,
+                            color = DangerRedContainer.copy(alpha = 0.72f)
                         ) {
                             Box(
                                 modifier = Modifier.size(40.dp),
@@ -174,18 +218,37 @@ fun CabinetScreen(
                             }
                         }
                     }
-                    OutlinedButton(
+                    Surface(
                         onClick = { showManualSheet = true },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        shape = RoundedCornerShape(50),
+                        color = SageIconBg
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = TealPrimary)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("يدوياً", color = TealPrimary, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                                tint = SageIconTint
+                            )
+                            Text("يدوياً", style = MaterialTheme.typography.labelLarge, color = SageIconTint, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
+
+            SearchAndAiScanBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "ابحث عن دواء أو طبيب...",
+                onAiScanClick = onAiScanClick,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             ProfileFilterBar(
                 profiles = uiState.profiles,
@@ -196,8 +259,8 @@ fun CabinetScreen(
 
             CustomSegmentedTabRow(
                 options = listOf(
-                    "الأدوية (${uiState.allMedications.size})",
-                    "أرشيف الوصفات (${uiState.prescriptions.size})"
+                    "الأدوية (${filteredMeds.size})",
+                    "أرشيف الوصفات (${filteredPrescriptions.size})"
                 ),
                 selectedIndex = selectedTab,
                 onSelect = { selectedTab = it },
@@ -207,19 +270,23 @@ fun CabinetScreen(
         }
 
         if (selectedTab == 0) {
-            if (uiState.allMedications.isEmpty()) {
+            if (filteredMeds.isEmpty()) {
                 VectorEmptyState(
                     icon = Icons.Rounded.Medication,
-                    title = "خزانة الأدوية فارغة حالياً",
-                    subtitle = "امسح روشتة بالكاميرا أو اضغط (يدوياً) لإضافة أول دواء ومتابعة جرعاته."
+                    title = if (normalizedQuery.isEmpty()) "خزانة الأدوية فارغة حالياً" else "لا توجد أدوية مطابقة للبحث",
+                    subtitle = if (normalizedQuery.isEmpty()) {
+                        "امسح روشتة بالكاميرا أو اضغط (يدوياً) لإضافة أول دواء ومتابعة جرعاته."
+                    } else {
+                        "جرّب البحث باسم آخر أو امسح نص البحث لعرض جميع الأدوية."
+                    }
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(uiState.allMedications, key = { it.id }) { med ->
+                    items(filteredMeds, key = { it.id }) { med ->
                         val profile = profilesById[med.profileId]
                         CabinetMedicationCard(
                             med = med,
@@ -231,19 +298,19 @@ fun CabinetScreen(
                 }
             }
         } else {
-            if (uiState.prescriptions.isEmpty()) {
+            if (filteredPrescriptions.isEmpty()) {
                 VectorEmptyState(
                     icon = Icons.Rounded.Description,
-                    title = "لا توجد وصفات محفوظة بعد",
+                    title = if (normalizedQuery.isEmpty()) "لا توجد وصفات محفوظة بعد" else "لا توجد وصفات مطابقة للبحث",
                     subtitle = "كل وصفة تمسحها تُحفظ صورتها الأصلية هنا للرجوع إليها بسهولة في الصيدلية أو عند الطبيب."
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(uiState.prescriptions, key = { it.id }) { rx ->
+                    items(filteredPrescriptions, key = { it.id }) { rx ->
                         val profile = profilesById[rx.profileId]
                         val linkedCount = uiState.allMedications.count { it.prescriptionId == rx.id }
                         PrescriptionVaultCard(

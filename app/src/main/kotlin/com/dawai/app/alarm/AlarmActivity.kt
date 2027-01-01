@@ -67,14 +67,15 @@ import com.dawai.app.ui.components.MedicationFormIllustration
 import com.dawai.app.ui.components.ProfileAvatarBadge
 import com.dawai.app.ui.theme.ArabicFormatters
 import com.dawai.app.ui.theme.DawaiTheme
+import com.dawai.app.ui.theme.DeepClinicalTeal
 import com.dawai.app.ui.theme.HairlineBorder
 import com.dawai.app.ui.theme.PureCardSurface
 import com.dawai.app.ui.theme.SoftCreamBackground
 import com.dawai.app.ui.theme.SuccessGreen
 import com.dawai.app.ui.theme.SurfaceVariantTint
+import com.dawai.app.ui.theme.TangerineAccent
 import com.dawai.app.ui.theme.TextPrimaryDark
 import com.dawai.app.ui.theme.TextSecondaryMuted
-import com.dawai.app.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -412,9 +413,9 @@ fun AlarmFullScreenContent(
                     onClick = onTaken,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
+                        .height(62.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepClinicalTeal)
                 ) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(26.dp))
                     Spacer(modifier = Modifier.width(10.dp))
@@ -429,9 +430,9 @@ fun AlarmFullScreenContent(
                         onClick = onSnooze,
                         modifier = Modifier
                             .weight(1.3f)
-                            .height(54.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = WarningAmber)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = TangerineAccent)
                     ) {
                         Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(21.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -442,8 +443,8 @@ fun AlarmFullScreenContent(
                         onClick = onSkip,
                         modifier = Modifier
                             .weight(0.9f)
-                            .height(54.dp),
-                        shape = RoundedCornerShape(16.dp),
+                            .height(52.dp),
+                        shape = RoundedCornerShape(50),
                         border = BorderStroke(1.dp, HairlineBorder)
                     ) {
                         Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp), tint = TextSecondaryMuted)

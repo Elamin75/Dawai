@@ -75,7 +75,9 @@ import com.dawai.app.ui.components.resolveProfileAvatarIcon
 import com.dawai.app.ui.theme.DeepClinicalTeal
 import com.dawai.app.ui.theme.HairlineBorder
 import com.dawai.app.ui.theme.PureCardSurface
+import com.dawai.app.ui.theme.SageIconBg
 import com.dawai.app.ui.theme.SoftCreamBackground
+import com.dawai.app.ui.theme.TangerineAccent
 import com.dawai.app.ui.theme.TealPrimary
 import com.dawai.app.ui.theme.TealPrimaryContainer
 import com.dawai.app.ui.theme.TextPrimaryDark
@@ -133,6 +135,7 @@ fun MainAppScaffold(
     var activeTab by remember { mutableIntStateOf(0) } // 0 = اليوم, 1 = الخزانة, 2 = العائلة
     var showScanSheet by remember { mutableStateOf(false) }
     var openAddProfileDialog by remember { mutableStateOf(false) }
+    var openManualAddSheet by remember { mutableStateOf(false) }
     var previewingIncomingNotes by remember { mutableStateOf<RemoteUpdateMetadata?>(null) }
     var showCurrentWhatsNewDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -181,9 +184,9 @@ fun MainAppScaffold(
     }
 
     val navItemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = TealPrimary,
-        selectedTextColor = TealPrimary,
-        indicatorColor = TealPrimaryContainer,
+        selectedIconColor = DeepClinicalTeal,
+        selectedTextColor = DeepClinicalTeal,
+        indicatorColor = SageIconBg.copy(alpha = 0.72f),
         unselectedIconColor = TextSubtleGray,
         unselectedTextColor = TextSubtleGray
     )
@@ -191,19 +194,6 @@ fun MainAppScaffold(
     Scaffold(
         containerColor = SoftCreamBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            // Hide FAB on Family & Settings tab so it never obstructs settings controls
-            if (activeTab != 2) {
-                ExtendedFloatingActionButton(
-                    onClick = { showScanSheet = true },
-                    containerColor = DeepClinicalTeal,
-                    contentColor = Color.White,
-                    shape = RoundedCornerShape(18.dp),
-                    icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
-                    text = { Text("مسح وصفة", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-                )
-            }
-        },
         bottomBar = {
             Column {
                 HorizontalDivider(color = HairlineBorder, thickness = 1.dp)
@@ -216,6 +206,25 @@ fun MainAppScaffold(
                         onClick = { activeTab = 0 },
                         icon = { Icon(Icons.Rounded.Today, contentDescription = null) },
                         label = { Text("اليوم", fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Medium) },
+                        colors = navItemColors
+                    )
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = { showScanSheet = true },
+                        icon = {
+                            Icon(
+                                Icons.Rounded.DocumentScanner,
+                                contentDescription = "مسح وصفة",
+                                tint = TangerineAccent
+                            )
+                        },
+                        label = {
+                            Text(
+                                "مسح وصفة",
+                                fontWeight = FontWeight.Bold,
+                                color = TangerineAccent
+                            )
+                        },
                         colors = navItemColors
                     )
                     NavigationBarItem(
@@ -262,6 +271,12 @@ fun MainAppScaffold(
                         val defaultTarget = uiState.selectedProfileId ?: uiState.profiles.firstOrNull()?.id ?: 1L
                         onLaunchDemoScan(defaultTarget)
                     },
+                    onOpenCabinetClick = { activeTab = 1 },
+                    onOpenSettingsClick = { activeTab = 2 },
+                    onOpenManualAddClick = {
+                        activeTab = 1
+                        openManualAddSheet = true
+                    },
                     onInstallUpdateNow = onInstallUpdateNow,
                     onDownloadOrRetryUpdate = onDownloadOrRetryUpdate,
                     onShowUpdateNotes = { meta -> previewingIncomingNotes = meta },
@@ -270,6 +285,9 @@ fun MainAppScaffold(
 
                 1 -> CabinetScreen(
                     uiState = uiState,
+                    openManualAddInitially = openManualAddSheet,
+                    onConsumeManualAddFlag = { openManualAddSheet = false },
+                    onAiScanClick = { showScanSheet = true },
                     onSelectProfile = onSelectProfileFilter,
                     onAddProfileClick = {
                         activeTab = 2
